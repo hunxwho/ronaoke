@@ -1,8 +1,9 @@
 -- ================================================
--- ROANOKE HUB - MOBILE & PC EDITION
--- Features: Native Engine Auto-Drive, Touch Support, 
+-- ROANOKE HUB - PREMIUM DASHBOARD EDITION (PC & MOBILE)
+-- Features: Native Engine Auto-Drive, Touch Support,
 --           Store Robbery, Race Farm, Traffic Noclip,
---           Modern Minimalist UI
+--           Full Unload Cleanup, Prompt Caching,
+--           Language-Independent Game Name Detection
 -- ================================================
 
 local Players = game:GetService("Players")
@@ -13,9 +14,42 @@ local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local TeleportService = game:GetService("TeleportService")
 local VirtualUser = game:GetService("VirtualUser")
+local GuiService = game:GetService("GuiService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
+
+-- ====================== LANGUAGE-INDEPENDENT GAME NAME RESOLVER ======================
+local ENFORCE_GAME_CHECK = false -- Set to true to kick if not in Roanoke
+
+local function getOriginalGameName()
+    local ok, info = pcall(function()
+        return MarketplaceService:GetProductInfo(game.PlaceId)
+    end)
+    if ok and type(info) == "table" and type(info.Name) == "string" and info.Name ~= "" then
+        return info.Name
+    end
+    return game.Name
+end
+
+local OriginalGameName = getOriginalGameName()
+
+if ENFORCE_GAME_CHECK and not OriginalGameName:lower():find("roanoke") then
+    LocalPlayer:Kick("Roanoke Hub only supports Roanoke, VA. Detected game: " .. OriginalGameName)
+    return
+end
+
+-- ====================== LIFECYCLE & CONNECTION MANAGER ======================
+local IsUnloaded = false
+local Connections = {}
+
+local function trackConn(conn)
+    if conn then
+        table.insert(Connections, conn)
+    end
+    return conn
+end
 
 -- ====================== GUI PARENT RESOLVER ======================
 local parentGui = nil
@@ -31,12 +65,13 @@ if not parentGui then
 end
 
 -- ====================== ANTI-AFK ENGINE ======================
-LocalPlayer.Idled:Connect(function()
+trackConn(LocalPlayer.Idled:Connect(function()
+    if IsUnloaded then return end
     pcall(function()
         VirtualUser:CaptureController()
         VirtualUser:ClickButton2(Vector2.new(0, 0))
     end)
-end)
+end))
 
 -- ====================== LOCATIONS & PATHS ======================
 local RobLocations = {
@@ -153,6 +188,7 @@ local AntiArrestEnabled = false
 local AutoDragRaceEnabled = false
 local GhostModeEnabled = false
 local HighwayNoclipEnabled = false
+local LowQualityEnabled = false
 
 -- Vehicle State
 local CarModsEnabled = false
@@ -171,8 +207,37 @@ local CurrentRaceNode = 1
 local CurrentStatus = "Idle"
 local LocationCooldowns = {}
 
+-- Caches for reversible states
+local GhostTransparencyCache = {}
+local LowQualityCache = {
+    QualityLevel = nil,
+    Parts = {},
+    Effects = {}
+}
+
 -- DEVICE DETECTION
 local IsMobile = (UIS.TouchEnabled and not UIS.MouseEnabled) or (UIS.TouchEnabled and Camera and Camera.ViewportSize.X < 900)
+
+-- ====================== LIVE PROXIMITY PROMPT CACHE (FPS OPTIMIZED) ======================
+local PromptCache = {}
+
+for _, obj in ipairs(workspace:GetDescendants()) do
+    if obj:IsA("ProximityPrompt") then
+        PromptCache[obj] = true
+    end
+end
+
+trackConn(workspace.DescendantAdded:Connect(function(obj)
+    if obj:IsA("ProximityPrompt") then
+        PromptCache[obj] = true
+    end
+end))
+
+trackConn(workspace.DescendantRemoving:Connect(function(obj)
+    if PromptCache[obj] then
+        PromptCache[obj] = nil
+    end
+end))
 
 -- ====================== CORE UTILITIES ======================
 local function getRoot()
@@ -200,7 +265,7 @@ end
 local function safeTP(targetCFrame)
     local char = LocalPlayer.Character
     if not char then return end
-    
+
     local hum = char:FindFirstChild("Humanoid")
     if hum and hum.SeatPart then
         local vehicle = hum.SeatPart:FindFirstAncestorOfClass("Model")
@@ -221,35 +286,94 @@ local function safeTP(targetCFrame)
     end
 end
 
+local function restoreGhostMode()
+    for inst, origTransparency in pairs(GhostTransparencyCache) do
+        if inst and inst.Parent then
+            pcall(function()
+                inst.Transparency = origTransparency
+            end)
+        end
+    end
+    table.clear(GhostTransparencyCache)
+end
+
+local function setLowQuality(state)
+    LowQualityEnabled = state
+    if state then
+        pcall(function()
+            if not LowQualityCache.QualityLevel then
+                LowQualityCache.QualityLevel = settings().Rendering.QualityLevel
+            end
+            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+
+            for _, v in ipairs(workspace:GetDescendants()) do
+                if v:IsA("BasePart") then
+                    if not LowQualityCache.Parts[v] then
+                        LowQualityCache.Parts[v] = {Material = v.Material, CastShadow = v.CastShadow}
+                    end
+                    v.Material = Enum.Material.SmoothPlastic
+                    v.CastShadow = false
+                elseif v:IsA("PostEffect") or v:IsA("Atmosphere") then
+                    if LowQualityCache.Effects[v] == nil then
+                        LowQualityCache.Effects[v] = v.Enabled
+                    end
+                    v.Enabled = false
+                end
+            end
+        end)
+    else
+        pcall(function()
+            if LowQualityCache.QualityLevel then
+                settings().Rendering.QualityLevel = LowQualityCache.QualityLevel
+                LowQualityCache.QualityLevel = nil
+            end
+            for part, data in pairs(LowQualityCache.Parts) do
+                if part and part.Parent then
+                    part.Material = data.Material
+                    part.CastShadow = data.CastShadow
+                end
+            end
+            table.clear(LowQualityCache.Parts)
+
+            for effect, wasEnabled in pairs(LowQualityCache.Effects) do
+                if effect and effect.Parent then
+                    effect.Enabled = wasEnabled
+                end
+            end
+            table.clear(LowQualityCache.Effects)
+        end)
+    end
+end
+
 -- ====================== MOBILE-OPTIMIZED PROXIMITY PROMPT ENGINE ======================
 local function triggerPrompt(prompt)
-    if not prompt or not prompt.Enabled then return end
-    
+    if not prompt or not prompt.Enabled or IsUnloaded then return end
+
     local holdTime = (prompt.HoldDuration and prompt.HoldDuration > 0) and prompt.HoldDuration or 0
     local oldLoS = prompt.RequiresLineOfSight
     local oldMaxDist = prompt.MaxActivationDistance
-    
+
     pcall(function()
         prompt.RequiresLineOfSight = false
         prompt.MaxActivationDistance = 50
     end)
-    
+
     local root = getRoot()
-    
+
     if holdTime > 0.5 then
         pcall(function() prompt:InputHoldBegin() end)
-        
+
         local startTime = os.clock()
-        while (os.clock() - startTime) < (holdTime + 0.35) do
+        while not IsUnloaded and (os.clock() - startTime) < (holdTime + 0.35) do
             if root and prompt.Parent then
                 root.CFrame = CFrame.new(prompt.Parent.Position + Vector3.new(0, 1.8, 0))
                 stopMovement(root)
             end
             task.wait(0.04)
         end
-        
+
         pcall(function() prompt:InputHoldEnd() end)
-        
+
         if typeof(fireproximityprompt) == "function" then
             pcall(function() fireproximityprompt(prompt, holdTime, true) end)
         end
@@ -258,13 +382,13 @@ local function triggerPrompt(prompt)
             pcall(function() fireproximityprompt(prompt, 0, true) end)
             pcall(function() fireproximityprompt(prompt) end)
         end
-        
+
         pcall(function()
             prompt:InputHoldBegin()
             task.wait(0.08)
             prompt:InputHoldEnd()
         end)
-        
+
         if VIM then
             pcall(function()
                 VIM:SendKeyEvent(true, Enum.KeyCode.E, false, game)
@@ -273,18 +397,18 @@ local function triggerPrompt(prompt)
             end)
         end
     end
-    
+
     pcall(function()
         prompt.RequiresLineOfSight = oldLoS
         prompt.MaxActivationDistance = oldMaxDist
     end)
 end
 
--- ====================== UNIVERSAL MONEY PICKUP ======================
+-- ====================== UNIVERSAL MONEY PICKUP (CACHED) ======================
 local function pickupMoney(radius)
     local root = getRoot()
     if not root then return false end
-    
+
     local centerPosition = root.Position
     local searchRadius = radius or 100
     local startTime = os.clock()
@@ -293,24 +417,22 @@ local function pickupMoney(radius)
 
     if root.Name == "HumanoidRootPart" then root.Anchored = true end
 
-    while (os.clock() - startTime) < 7.5 do
+    while not IsUnloaded and AutoFarmEnabled and (os.clock() - startTime) < 7.5 do
         local cashBags = {}
-        for _, obj in ipairs(workspace:GetDescendants()) do
-            if obj:IsA("ProximityPrompt") and obj.Enabled then
+        for obj in pairs(PromptCache) do
+            if obj.Parent and obj.Enabled and obj.HoldDuration <= 1.2 then
                 local parent = obj.Parent
-                if parent and (parent:IsA("BasePart") or parent:IsA("MeshPart")) then
-                    if obj.HoldDuration <= 1.2 then
+                if parent:IsA("BasePart") or parent:IsA("MeshPart") then
+                    if (parent.Position - centerPosition).Magnitude <= searchRadius then
                         local name = parent.Name:lower()
                         local actText = obj.ActionText:lower()
                         local objText = obj.ObjectText:lower()
-                        
+
                         if name:find("money") or name:find("cash") or name:find("bill") or name:find("bag") or name:find("loot") or
-                           actText:find("take") or actText:find("steal") or actText:find("pick") or actText:find("collect") or 
-                           actText:find("grab") or actText:find("interact") or actText:find("item") or actText:find("drop") or 
+                           actText:find("take") or actText:find("steal") or actText:find("pick") or actText:find("collect") or
+                           actText:find("grab") or actText:find("interact") or actText:find("item") or actText:find("drop") or
                            objText:find("cash") then
-                            if (parent.Position - centerPosition).Magnitude <= searchRadius then
-                                table.insert(cashBags, {Prompt = obj, Part = parent})
-                            end
+                            table.insert(cashBags, {Prompt = obj, Part = parent})
                         end
                     end
                 end
@@ -321,7 +443,7 @@ local function pickupMoney(radius)
             foundAnyCash = true
             emptyCount = 0
             for _, bag in ipairs(cashBags) do
-                if not bag.Prompt.Enabled then continue end
+                if IsUnloaded or not AutoFarmEnabled or not bag.Prompt.Enabled then continue end
                 root.CFrame = CFrame.new(bag.Part.Position + Vector3.new(0, 2.2, 0))
                 stopMovement(root)
                 task.wait(0.12)
@@ -334,26 +456,27 @@ local function pickupMoney(radius)
             if emptyCount >= 25 then break end
         end
     end
-    
-    if root.Name == "HumanoidRootPart" then root.Anchored = false end
+
+    if root and root.Name == "HumanoidRootPart" then root.Anchored = false end
     return foundAnyCash
 end
 
 -- ====================== TRAFFIC NOCLIP ENGINE ======================
 task.spawn(function()
     local trafficRender = workspace:WaitForChild("TrafficRender", 10)
-    
+    if IsUnloaded then return end
+
     local currentHitbox = nil
     local hitboxParts = {}
 
     local function updatePartsCache(newHitbox)
         currentHitbox = newHitbox
-        hitboxParts = {}
-        
+        table.clear(hitboxParts)
+
         if currentHitbox:IsA("BasePart") then
             table.insert(hitboxParts, currentHitbox)
         end
-        
+
         for _, part in ipairs(currentHitbox:GetDescendants()) do
             if part:IsA("BasePart") then
                 table.insert(hitboxParts, part)
@@ -361,16 +484,16 @@ task.spawn(function()
         end
     end
 
-    RunService.Stepped:Connect(function()
-        if not HighwayNoclipEnabled then return end
-        
+    trackConn(RunService.Stepped:Connect(function()
+        if IsUnloaded or not HighwayNoclipEnabled then return end
+
         if not trafficRender then
             trafficRender = workspace:FindFirstChild("TrafficRender")
             return
         end
 
         local foundHitbox = trafficRender:FindFirstChild("TrafficHitbox")
-        
+
         if foundHitbox and foundHitbox ~= currentHitbox then
             updatePartsCache(foundHitbox)
         end
@@ -383,122 +506,125 @@ task.spawn(function()
             end
         else
             currentHitbox = nil
-            hitboxParts = {}
+            table.clear(hitboxParts)
         end
-    end)
+    end))
 end)
 
 -- ====================== INFINITE JUMP ======================
-UIS.JumpRequest:Connect(function()
+trackConn(UIS.JumpRequest:Connect(function()
+    if IsUnloaded then return end
+    if not InfJumpEnabled and CustomJumpPower <= 50 then return end
+
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     local hum = char and char:FindFirstChild("Humanoid")
-    
+
     if root and hum and not hum.SeatPart then
-        if CustomJumpPower > 50 or InfJumpEnabled then
-            root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, CustomJumpPower, root.AssemblyLinearVelocity.Z)
-        end
+        root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, CustomJumpPower, root.AssemblyLinearVelocity.Z)
     end
-end)
+end))
 
 -- ====================== UNIVERSAL PHYSICS & VEHICLE ENGINE ======================
-task.spawn(function()
-    RunService.Heartbeat:Connect(function(deltaTime)
-        local char = LocalPlayer.Character
-        if not char then return end
-        
-        local root = getRoot()
-        if not root then return end
-        
-        local isCar = (root.Name ~= "HumanoidRootPart")
-        local hum = char:FindFirstChild("Humanoid")
+trackConn(RunService.Heartbeat:Connect(function(deltaTime)
+    if IsUnloaded then return end
+    if not (isAutoRacing or CarModsEnabled or CustomWalkSpeed > 16) then return end
 
-        if isAutoRacing and ActiveRacePath and CurrentRaceNode <= #ActiveRacePath then
-            local targetPos = ActiveRacePath[CurrentRaceNode]
-            local targetVec = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
-            local lookDir = (targetVec - root.Position).Unit
-            
-            if isCar then
-                pcall(function()
-                    if root.Anchored then root.Anchored = false end
-                end)
-                
-                local currentLook = root.CFrame.LookVector
-                local flatLook = Vector3.new(currentLook.X, 0, currentLook.Z).Unit
-                local flatTarget = Vector3.new(lookDir.X, 0, lookDir.Z).Unit
-                local turnSpeed = flatLook:Cross(flatTarget).Y
-                
-                -- Always steer towards the waypoint
-                root.AssemblyAngularVelocity = Vector3.new(root.AssemblyAngularVelocity.X, turnSpeed * 16, root.AssemblyAngularVelocity.Z)
-                
-                -- IF MODS ARE ON: Force velocity (Speed Changer)
-                if CarModsEnabled then
-                    root.AssemblyLinearVelocity = Vector3.new(lookDir.X * ModMaxSpeed, root.AssemblyLinearVelocity.Y, lookDir.Z * ModMaxSpeed)
-                end
+    local char = LocalPlayer.Character
+    if not char then return end
+
+    local root = getRoot()
+    if not root then return end
+
+    local isCar = (root.Name ~= "HumanoidRootPart")
+    local hum = char:FindFirstChild("Humanoid")
+
+    if isAutoRacing and ActiveRacePath and CurrentRaceNode <= #ActiveRacePath then
+        local targetPos = ActiveRacePath[CurrentRaceNode]
+        local targetVec = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
+        local lookDir = (targetVec - root.Position).Unit
+
+        if isCar then
+            pcall(function()
+                if root.Anchored then root.Anchored = false end
+            end)
+
+            local currentLook = root.CFrame.LookVector
+            local flatLook = Vector3.new(currentLook.X, 0, currentLook.Z).Unit
+            local flatTarget = Vector3.new(lookDir.X, 0, lookDir.Z).Unit
+            local turnSpeed = flatLook:Cross(flatTarget).Y
+
+            root.AssemblyAngularVelocity = Vector3.new(root.AssemblyAngularVelocity.X, turnSpeed * 16, root.AssemblyAngularVelocity.Z)
+
+            if CarModsEnabled then
+                root.AssemblyLinearVelocity = Vector3.new(lookDir.X * ModMaxSpeed, root.AssemblyLinearVelocity.Y, lookDir.Z * ModMaxSpeed)
+            end
+        else
+            root.CFrame = CFrame.lookAt(root.Position, targetVec)
+            if CarModsEnabled then
+                root.AssemblyLinearVelocity = Vector3.new(lookDir.X * ModMaxSpeed, root.AssemblyLinearVelocity.Y, lookDir.Z * ModMaxSpeed)
             else
-                root.CFrame = CFrame.lookAt(root.Position, targetVec)
-                if CarModsEnabled then
-                    root.AssemblyLinearVelocity = Vector3.new(lookDir.X * ModMaxSpeed, root.AssemblyLinearVelocity.Y, lookDir.Z * ModMaxSpeed)
-                else
-                    if hum then hum:MoveTo(targetPos) end
-                end
-            end
-            return
-        end
-        
-        -- NORMAL DRIVING MODS (Outside of Racing)
-        if isCar and CarModsEnabled then
-            local seat = hum and hum.SeatPart
-            local throttle = 0
-            
-            if seat and seat:IsA("VehicleSeat") then
-                if math.abs(seat.ThrottleFloat) > 0.05 then
-                    throttle = seat.ThrottleFloat
-                elseif math.abs(seat.Throttle) > 0 then
-                    throttle = seat.Throttle
-                end
-            end
-            
-            if throttle == 0 then
-                if UIS:IsKeyDown(Enum.KeyCode.W) or UIS:IsKeyDown(Enum.KeyCode.Up) then
-                    throttle = 1
-                elseif UIS:IsKeyDown(Enum.KeyCode.S) or UIS:IsKeyDown(Enum.KeyCode.Down) then
-                    throttle = -1
-                elseif hum and hum.MoveDirection.Magnitude > 0.1 then
-                    local dot = root.CFrame.LookVector:Dot(hum.MoveDirection)
-                    if dot > 0.15 then
-                        throttle = 1
-                    elseif dot < -0.15 then
-                        throttle = -1
-                    end
-                end
-            end
-            
-            if throttle ~= 0 then
-                local currentVel = root.AssemblyLinearVelocity
-                local look = root.CFrame.LookVector
-                local flatVel = Vector3.new(currentVel.X, 0, currentVel.Z)
-                local targetSpeed = throttle * ModMaxSpeed
-                local targetVel = Vector3.new(look.X * targetSpeed, 0, look.Z * targetSpeed)
-                
-                local newVel = flatVel:Lerp(targetVel, math.clamp(ModAcceleration * deltaTime, 0, 1))
-                root.AssemblyLinearVelocity = Vector3.new(newVel.X, currentVel.Y, newVel.Z)
+                if hum then hum:MoveTo(targetPos) end
             end
         end
-        
-        if not isCar and hum and CustomWalkSpeed > 16 then
-            hum.WalkSpeed = 16
-            if hum.MoveDirection.Magnitude > 0 then
-                local extraSpeed = CustomWalkSpeed - 16
-                root.CFrame = root.CFrame + (hum.MoveDirection * (extraSpeed * deltaTime))
-            end
-        end
-    end)
-end)
+        return
+    end
 
--- ====================== AUTO RACE LOOP (16 SECOND LAUNCH & ENGINE W-HOLD) ======================
+    -- NORMAL DRIVING MODS (Outside of Racing)
+    if isCar and CarModsEnabled then
+        local seat = hum and hum.SeatPart
+        local throttle = 0
+
+        if seat and seat:IsA("VehicleSeat") then
+            if math.abs(seat.ThrottleFloat) > 0.05 then
+                throttle = seat.ThrottleFloat
+            elseif math.abs(seat.Throttle) > 0 then
+                throttle = seat.Throttle
+            end
+        end
+
+        if throttle == 0 then
+            if UIS:IsKeyDown(Enum.KeyCode.W) or UIS:IsKeyDown(Enum.KeyCode.Up) then
+                throttle = 1
+            elseif UIS:IsKeyDown(Enum.KeyCode.S) or UIS:IsKeyDown(Enum.KeyCode.Down) then
+                throttle = -1
+            elseif hum and hum.MoveDirection.Magnitude > 0.1 then
+                local dot = root.CFrame.LookVector:Dot(hum.MoveDirection)
+                if dot > 0.15 then
+                    throttle = 1
+                elseif dot < -0.15 then
+                    throttle = -1
+                end
+            end
+        end
+
+        if throttle ~= 0 then
+            local currentVel = root.AssemblyLinearVelocity
+            local look = root.CFrame.LookVector
+            local flatVel = Vector3.new(currentVel.X, 0, currentVel.Z)
+            local targetSpeed = throttle * ModMaxSpeed
+            local targetVel = Vector3.new(look.X * targetSpeed, 0, look.Z * targetSpeed)
+
+            local newVel = flatVel:Lerp(targetVel, math.clamp(ModAcceleration * deltaTime, 0, 1))
+            root.AssemblyLinearVelocity = Vector3.new(newVel.X, currentVel.Y, newVel.Z)
+        end
+    end
+
+    if not isCar and hum and CustomWalkSpeed > 16 then
+        hum.WalkSpeed = 16
+        if hum.MoveDirection.Magnitude > 0 then
+            local extraSpeed = CustomWalkSpeed - 16
+            root.CFrame = root.CFrame + (hum.MoveDirection * (extraSpeed * deltaTime))
+        end
+    end
+end))
+
+-- ====================== AUTO RACE LOOP ======================
 task.spawn(function()
-    while task.wait(1) do
+    while not IsUnloaded do
+        task.wait(1)
+        if IsUnloaded then break end
+
         if AutoDragRaceEnabled then
             local char = LocalPlayer.Character
             local hum = char and char:FindFirstChild("Humanoid")
@@ -516,11 +642,12 @@ task.spawn(function()
             task.wait(1.5)
 
             CurrentStatus = "Queueing for " .. SelectedRaceType .. "..."
-            
+
             local viewport = Camera.ViewportSize
-            local targetX = (ActiveRaceData.QueuePos.X / 1920) * viewport.X
-            local targetY = (ActiveRaceData.QueuePos.Y / 1080) * viewport.Y
-            
+            local insetTopLeft = GuiService:GetGuiInset()
+            local targetX = math.clamp((ActiveRaceData.QueuePos.X / 1920) * viewport.X, 0, viewport.X)
+            local targetY = math.clamp((ActiveRaceData.QueuePos.Y / 1080) * viewport.Y + insetTopLeft.Y, 0, viewport.Y)
+
             if VIM then
                 pcall(function()
                     VIM:SendMouseButtonEvent(targetX, targetY, 0, true, game, 0)
@@ -528,48 +655,44 @@ task.spawn(function()
                     VIM:SendMouseButtonEvent(targetX, targetY, 0, false, game, 0)
                 end)
             end
-            
+
             for i = 16, 1, -1 do
-                if not AutoDragRaceEnabled then break end
+                if IsUnloaded or not AutoDragRaceEnabled then break end
                 CurrentStatus = "Race starting in: " .. i .. "s"
                 local currentRoot = getRoot()
                 if currentRoot then stopMovement(currentRoot) end
                 task.wait(1)
             end
-            
-            if not AutoDragRaceEnabled then continue end
-            
+
+            if IsUnloaded or not AutoDragRaceEnabled then continue end
+
             CurrentStatus = "RACING! (" .. SelectedRaceType .. ")"
             isAutoRacing = true
             CurrentRaceNode = 2
-            
-            task.spawn(function()
-                local sChar = LocalPlayer.Character
-                local seat = sChar and sChar:FindFirstChild("Humanoid") and sChar.Humanoid.SeatPart
-                if seat and seat:IsA("VehicleSeat") then
-                    seat.ThrottleFloat = 1
-                end
-                -- Send physical 'W' hold down event to game engine
-                pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end)
-            end)
-            
+
+            local sChar = LocalPlayer.Character
+            local seat = sChar and sChar:FindFirstChild("Humanoid") and sChar.Humanoid.SeatPart
+            if seat and seat:IsA("VehicleSeat") then
+                seat.ThrottleFloat = 1
+            end
+            pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end)
+
             local timeout = 0
-            while AutoDragRaceEnabled and CurrentRaceNode <= #ActiveRacePath and timeout < 350 do
+            while not IsUnloaded and AutoDragRaceEnabled and CurrentRaceNode <= #ActiveRacePath and timeout < 350 do
                 local raceRoot = getRoot()
                 if raceRoot then
-                    local sChar = LocalPlayer.Character
-                    local seat = sChar and sChar:FindFirstChild("Humanoid") and sChar.Humanoid.SeatPart
-                    if seat and seat:IsA("VehicleSeat") then
-                        seat.ThrottleFloat = 1
+                    local rChar = LocalPlayer.Character
+                    local rSeat = rChar and rChar:FindFirstChild("Humanoid") and rChar.Humanoid.SeatPart
+                    if rSeat and rSeat:IsA("VehicleSeat") then
+                        rSeat.ThrottleFloat = 1
                     end
-                    
-                    -- Continuously ensure W is registered as held down
+
                     pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end)
 
                     local targetPos = ActiveRacePath[CurrentRaceNode]
                     local flatRoot = Vector3.new(raceRoot.Position.X, 0, raceRoot.Position.Z)
                     local flatTarget = Vector3.new(targetPos.X, 0, targetPos.Z)
-                    
+
                     if (flatRoot - flatTarget).Magnitude < 65 then
                         CurrentRaceNode = CurrentRaceNode + 1
                     end
@@ -577,26 +700,26 @@ task.spawn(function()
                 timeout = timeout + 1
                 task.wait(0.08)
             end
-            
+
             isAutoRacing = false
             ActiveRacePath = nil
-            
-            -- Release 'W' key
+
             pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game) end)
-            
+
             local fChar = LocalPlayer.Character
             local fSeat = fChar and fChar:FindFirstChild("Humanoid") and fChar.Humanoid.SeatPart
             if fSeat and fSeat:IsA("VehicleSeat") then
                 fSeat.ThrottleFloat = 0
             end
-            
+
             CurrentStatus = "Braking..."
             for _ = 1, 8 do
+                if IsUnloaded then break end
                 local endRoot = getRoot()
                 if endRoot then stopMovement(endRoot) end
                 task.wait(0.1)
             end
-            
+
             CurrentStatus = "Cooling down..."
             task.wait(2.5)
         else
@@ -604,29 +727,31 @@ task.spawn(function()
                 CurrentStatus = "Idle"
                 isAutoRacing = false
                 ActiveRacePath = nil
-                -- Ensure W is unheld if player forces toggle off mid-race
                 pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game) end)
             end
         end
     end
 end)
 
--- ====================== SMALL STORES AUTO ROB ENGINE ======================
+-- ====================== SMALL STORES AUTO ROB ENGINE (CACHED) ======================
 local successfulRobs = 0
 task.spawn(function()
-    while task.wait(1) do
+    while not IsUnloaded do
+        task.wait(1)
+        if IsUnloaded then break end
+
         if AutoFarmEnabled and not AutoDragRaceEnabled then
             local root = getRoot()
             if not root then continue end
 
             for _, loc in ipairs(RobLocations) do
-                if not AutoFarmEnabled or AutoDragRaceEnabled then break end
+                if IsUnloaded or not AutoFarmEnabled or AutoDragRaceEnabled then break end
                 if LocationCooldowns[loc.Name] and os.time() < LocationCooldowns[loc.Name] then continue end
 
                 local robberySuccess = false
                 local retryAttempts = 0
 
-                while not robberySuccess and retryAttempts < 3 do
+                while not IsUnloaded and not robberySuccess and retryAttempts < 3 do
                     if not AutoFarmEnabled or AutoDragRaceEnabled then break end
                     root = getRoot()
                     if not root then break end
@@ -637,8 +762,8 @@ task.spawn(function()
                     task.wait(1.5)
 
                     local targetPrompt = nil
-                    for _, obj in ipairs(workspace:GetDescendants()) do
-                        if obj:IsA("ProximityPrompt") and obj.Enabled and obj.Parent and (obj.Parent.Position - root.Position).Magnitude <= 35 then
+                    for obj in pairs(PromptCache) do
+                        if obj.Parent and obj.Enabled and (obj.Parent.Position - root.Position).Magnitude <= 35 then
                             if obj.HoldDuration > 1.5 or obj.ActionText:lower():find("rob") then
                                 targetPrompt = obj
                                 break
@@ -657,9 +782,9 @@ task.spawn(function()
                     root.CFrame = CFrame.new(targetPrompt.Parent.Position + Vector3.new(0, 1.8, 0))
                     stopMovement(root)
                     task.wait(0.4)
-                    
+
                     triggerPrompt(targetPrompt)
-                    
+
                     CurrentStatus = "Collecting cash..."
                     local foundMoney = pickupMoney(100)
 
@@ -667,7 +792,7 @@ task.spawn(function()
                         robberySuccess = true
                         LocationCooldowns[loc.Name] = os.time() + 300
 
-                        if AutoFarmEnabled and not AutoDragRaceEnabled then
+                        if not IsUnloaded and AutoFarmEnabled and not AutoDragRaceEnabled then
                             CurrentStatus = "Selling items..."
                             stopMovement(root)
                             root.CFrame = SELL_CFRAME * CFrame.new(0, 25, 0)
@@ -682,11 +807,11 @@ task.spawn(function()
                                 root.CFrame = CFrame.new(math.random(-4000, 4000), 9500, math.random(-4000, 4000))
                                 if root.Name == "HumanoidRootPart" then root.Anchored = true end
                                 for cd = 80, 1, -1 do
-                                    if not AutoFarmEnabled or AutoDragRaceEnabled then break end
+                                    if IsUnloaded or not AutoFarmEnabled or AutoDragRaceEnabled then break end
                                     CurrentStatus = "Hiding: " .. cd .. "s"
                                     task.wait(1)
                                 end
-                                if root.Name == "HumanoidRootPart" then root.Anchored = false end
+                                if root and root.Name == "HumanoidRootPart" then root.Anchored = false end
                             end
                             successfulRobs = 0
                         end
@@ -695,7 +820,7 @@ task.spawn(function()
                         retryAttempts = retryAttempts + 1
                     end
                 end
-                
+
                 if not robberySuccess and retryAttempts >= 3 then
                     LocationCooldowns[loc.Name] = os.time() + 60
                 end
@@ -713,19 +838,27 @@ end)
 
 -- ====================== ANTI-ARREST & GHOST LOOP ======================
 task.spawn(function()
-    while task.wait(0.5) do
-        local char = LocalPlayer.Character
-        if char then
-            if AntiArrestEnabled then
-                for _, v in ipairs(char:GetDescendants()) do
-                    if v:IsA("ProximityPrompt") then v:Destroy() end
+    while not IsUnloaded do
+        task.wait(0.5)
+        if IsUnloaded then break end
+
+        if AntiArrestEnabled or GhostModeEnabled then
+            local char = LocalPlayer.Character
+            if char then
+                if AntiArrestEnabled then
+                    for _, v in ipairs(char:GetDescendants()) do
+                        if v:IsA("ProximityPrompt") then v:Destroy() end
+                    end
                 end
-            end
-            
-            if GhostModeEnabled then
-                for _, v in ipairs(char:GetDescendants()) do
-                    if (v:IsA("BasePart") or v:IsA("Decal")) and v.Name ~= "HumanoidRootPart" then
-                        v.Transparency = 1
+
+                if GhostModeEnabled then
+                    for _, v in ipairs(char:GetDescendants()) do
+                        if (v:IsA("BasePart") or v:IsA("Decal")) and v.Name ~= "HumanoidRootPart" then
+                            if GhostTransparencyCache[v] == nil then
+                                GhostTransparencyCache[v] = v.Transparency
+                            end
+                            v.Transparency = 1
+                        end
                     end
                 end
             end
@@ -733,7 +866,7 @@ task.spawn(function()
     end
 end)
 
--- ====================== MODERN MINIMALIST UI ======================
+-- ====================== PREMIUM DASHBOARD UI ======================
 if parentGui:FindFirstChild("RoanokeUI") then parentGui.RoanokeUI:Destroy() end
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "RoanokeUI"
@@ -742,90 +875,159 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = parentGui
 
 local Theme = {
-    Background = Color3.fromRGB(24, 24, 24),
-    Sidebar = Color3.fromRGB(20, 20, 20),
-    Card = Color3.fromRGB(32, 32, 32),
-    Accent = Color3.fromRGB(85, 115, 255),
-    TextPrimary = Color3.fromRGB(240, 240, 240),
-    TextSecondary = Color3.fromRGB(150, 150, 150),
-    Border = Color3.fromRGB(45, 45, 45),
-    ToggleOff = Color3.fromRGB(50, 50, 50),
-    WarningText = Color3.fromRGB(255, 100, 100)
+    BgDeep = Color3.fromRGB(11, 13, 18),
+    BgSurface = Color3.fromRGB(16, 19, 27),
+    BgCard = Color3.fromRGB(20, 24, 34),
+    BgControl = Color3.fromRGB(27, 32, 45),
+    BgControlHover = Color3.fromRGB(34, 41, 58),
+    Accent = Color3.fromRGB(59, 130, 246),       -- Electric Blue
+    AccentAlt = Color3.fromRGB(139, 92, 246),    -- Royal Purple
+    TextPrimary = Color3.fromRGB(241, 245, 249),
+    TextSecondary = Color3.fromRGB(148, 163, 184),
+    TextMuted = Color3.fromRGB(100, 116, 139),
+    Border = Color3.fromRGB(38, 46, 66),
+    ToggleOff = Color3.fromRGB(48, 56, 76),
+    StatusIdle = Color3.fromRGB(148, 163, 184),
+    StatusActive = Color3.fromRGB(34, 197, 94),
+    StatusRunning = Color3.fromRGB(59, 130, 246),
+    Danger = Color3.fromRGB(239, 68, 68),
+    DangerBg = Color3.fromRGB(45, 22, 28)
 }
 
-local function ApplyStroke(guiItem)
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Theme.Border
-    stroke.Thickness = 1
-    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    stroke.Parent = guiItem
+local function ApplyCorner(inst, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 8)
+    c.Parent = inst
+    return c
+end
+
+local function ApplyStroke(inst, color, thickness, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color or Theme.Border
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = inst
+    return s
+end
+
+local function ApplyGradient(inst, c1, c2, rotation)
+    local g = Instance.new("UIGradient")
+    g.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, c1),
+        ColorSequenceKeypoint.new(1, c2)
+    })
+    g.Rotation = rotation or 45
+    g.Parent = inst
+    return g
 end
 
 local function MakeDraggable(guiItem, dragHandle)
     dragHandle = dragHandle or guiItem
     local dragging, dragInput, dragStart, startPos
-    
+
     dragHandle.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
             startPos = guiItem.Position
-            
+
             input.Changed:Connect(function()
                 if input.UserInputState == Enum.UserInputState.End then dragging = false end
             end)
         end
     end)
-    
+
     dragHandle.InputChanged:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
             dragInput = input
         end
     end)
-    
-    UIS.InputChanged:Connect(function(input)
+
+    trackConn(UIS.InputChanged:Connect(function(input)
+        if IsUnloaded then return end
         if input == dragInput and dragging then
             local delta = input.Position - dragStart
             TweenService:Create(guiItem, TweenInfo.new(0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
                 Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
             }):Play()
         end
-    end)
+    end))
 end
 
--- ====================== MAIN CONTAINER ======================
+-- ====================== MAIN CONTAINER & AMBIENT SHADOW ======================
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
 MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-MainFrame.Size = UDim2.new(0, 560, 0, 380)
+MainFrame.Size = UDim2.new(0, 660, 0, 440)
 MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
-MainFrame.BackgroundColor3 = Theme.Background
+MainFrame.BackgroundColor3 = Theme.BgDeep
 MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = false
 MainFrame.Parent = ScreenGui
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
-ApplyStroke(MainFrame)
-MakeDraggable(MainFrame)
+ApplyCorner(MainFrame, 12)
+ApplyStroke(MainFrame, Theme.Border, 1, 0.15)
+ApplyGradient(MainFrame, Color3.fromRGB(13, 16, 23), Color3.fromRGB(9, 11, 16), 135)
 
+-- Soft Drop Shadow
+local Shadow = Instance.new("Frame")
+Shadow.Name = "Shadow"
+Shadow.Size = UDim2.new(1, 20, 1, 20)
+Shadow.Position = UDim2.new(0, -10, 0, -10)
+Shadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+Shadow.BackgroundTransparency = 0.65
+Shadow.ZIndex = 0
+Shadow.Parent = MainFrame
+ApplyCorner(Shadow, 18)
+
+-- Clipped Inner Shell (for clean corners & subtle ambient glow)
+local Shell = Instance.new("Frame")
+Shell.Name = "Shell"
+Shell.Size = UDim2.new(1, 0, 1, 0)
+Shell.BackgroundTransparency = 1
+Shell.ClipsDescendants = true
+Shell.ZIndex = 2
+Shell.Parent = MainFrame
+ApplyCorner(Shell, 12)
+
+-- Subtle Top-Right Ambient Accent Glow
+local AmbientGlow = Instance.new("Frame")
+AmbientGlow.Name = "AmbientGlow"
+AmbientGlow.Size = UDim2.new(0, 320, 0, 160)
+AmbientGlow.Position = UDim2.new(1, -240, 0, -90)
+AmbientGlow.BackgroundColor3 = Theme.Accent
+AmbientGlow.BackgroundTransparency = 0.92
+AmbientGlow.BorderSizePixel = 0
+AmbientGlow.ZIndex = 1
+AmbientGlow.Parent = Shell
+ApplyCorner(AmbientGlow, 100)
+ApplyGradient(AmbientGlow, Theme.Accent, Theme.AccentAlt, 45)
+
+-- Responsive Scale
 local MainScale = Instance.new("UIScale", MainFrame)
-if IsMobile then
-    MainScale.Scale = math.clamp(Camera.ViewportSize.X / 800, 0.65, 0.9)
-else
-    MainScale.Scale = 1
+local function getTargetScale()
+    if IsMobile then
+        return math.clamp((workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 800) / 860, 0.62, 0.88)
+    end
+    return 1
 end
+MainScale.Scale = getTargetScale()
 
--- Mobile Toggle Button
+-- Mobile / Quick Toggle Button
 local MobileToggle = Instance.new("TextButton")
 MobileToggle.Name = "MobileToggle"
 MobileToggle.Size = UDim2.new(0, 44, 0, 44)
 MobileToggle.Position = UDim2.new(0, 20, 0, 20)
-MobileToggle.BackgroundColor3 = Theme.Card
-MobileToggle.Text = "≡"
+MobileToggle.BackgroundColor3 = Theme.BgSurface
+MobileToggle.Text = "R"
 MobileToggle.TextColor3 = Theme.TextPrimary
-MobileToggle.Font = Enum.Font.GothamMedium
-MobileToggle.TextSize = 24
+MobileToggle.Font = Enum.Font.GothamBold
+MobileToggle.TextSize = 18
+MobileToggle.AutoButtonColor = false
 MobileToggle.Parent = ScreenGui
-Instance.new("UICorner", MobileToggle).CornerRadius = UDim.new(0, 8)
-ApplyStroke(MobileToggle)
+ApplyCorner(MobileToggle, 10)
+ApplyStroke(MobileToggle, Theme.Accent, 1.2, 0.35)
+ApplyGradient(MobileToggle, Color3.fromRGB(22, 28, 42), Color3.fromRGB(15, 19, 29), 135)
 MakeDraggable(MobileToggle)
 
 local isMenuOpen = true
@@ -833,11 +1035,11 @@ MobileToggle.MouseButton1Click:Connect(function()
     isMenuOpen = not isMenuOpen
     if isMenuOpen then
         MainFrame.Visible = true
-        TweenService:Create(MainScale, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-            Scale = IsMobile and math.clamp(Camera.ViewportSize.X / 800, 0.65, 0.9) or 1
+        TweenService:Create(MainScale, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+            Scale = getTargetScale()
         }):Play()
     else
-        local tween = TweenService:Create(MainScale, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Scale = 0})
+        local tween = TweenService:Create(MainScale, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Scale = 0})
         tween:Play()
         tween.Completed:Connect(function()
             if not isMenuOpen then MainFrame.Visible = false end
@@ -845,238 +1047,537 @@ MobileToggle.MouseButton1Click:Connect(function()
     end
 end)
 
--- Sidebar
-local Sidebar = Instance.new("Frame", MainFrame)
-Sidebar.Size = UDim2.new(0, 160, 1, 0)
-Sidebar.BackgroundColor3 = Theme.Sidebar
+-- ====================== SIDEBAR ======================
+local Sidebar = Instance.new("Frame", Shell)
+Sidebar.Name = "Sidebar"
+Sidebar.Size = UDim2.new(0, 188, 1, 0)
+Sidebar.BackgroundColor3 = Theme.BgSurface
 Sidebar.BorderSizePixel = 0
-Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 8)
+Sidebar.ZIndex = 3
+ApplyGradient(Sidebar, Color3.fromRGB(18, 22, 31), Color3.fromRGB(13, 16, 23), 180)
 
 local SidebarDivider = Instance.new("Frame", Sidebar)
 SidebarDivider.Size = UDim2.new(0, 1, 1, 0)
 SidebarDivider.Position = UDim2.new(1, -1, 0, 0)
 SidebarDivider.BackgroundColor3 = Theme.Border
 SidebarDivider.BorderSizePixel = 0
+SidebarDivider.ZIndex = 4
 
-local Title = Instance.new("TextLabel", Sidebar)
-Title.Size = UDim2.new(1, -20, 0, 50)
-Title.Position = UDim2.new(0, 15, 0, 5)
-Title.Text = "Roanoke Hub"
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 14
-Title.TextColor3 = Theme.TextPrimary
-Title.BackgroundTransparency = 1
-Title.TextXAlignment = Enum.TextXAlignment.Left
+-- Brand Header (Drag Handle)
+local BrandHeader = Instance.new("Frame", Sidebar)
+BrandHeader.Size = UDim2.new(1, 0, 0, 74)
+BrandHeader.BackgroundTransparency = 1
+BrandHeader.ZIndex = 4
+MakeDraggable(MainFrame, BrandHeader)
+
+local LogoBadge = Instance.new("Frame", BrandHeader)
+LogoBadge.Size = UDim2.new(0, 34, 0, 34)
+LogoBadge.Position = UDim2.new(0, 14, 0.5, -17)
+LogoBadge.BackgroundColor3 = Theme.Accent
+LogoBadge.BorderSizePixel = 0
+LogoBadge.ZIndex = 5
+ApplyCorner(LogoBadge, 8)
+ApplyGradient(LogoBadge, Theme.Accent, Theme.AccentAlt, 135)
+
+local LogoLetter = Instance.new("TextLabel", LogoBadge)
+LogoLetter.Size = UDim2.new(1, 0, 1, 0)
+LogoLetter.Text = "R"
+LogoLetter.Font = Enum.Font.GothamBlack
+LogoLetter.TextSize = 18
+LogoLetter.TextColor3 = Color3.new(1, 1, 1)
+LogoLetter.BackgroundTransparency = 1
+LogoLetter.ZIndex = 6
+
+local BrandTitle = Instance.new("TextLabel", BrandHeader)
+BrandTitle.Size = UDim2.new(1, -60, 0, 20)
+BrandTitle.Position = UDim2.new(0, 56, 0, 18)
+BrandTitle.Text = "ROANOKE HUB"
+BrandTitle.Font = Enum.Font.GothamBold
+BrandTitle.TextSize = 13
+BrandTitle.TextColor3 = Theme.TextPrimary
+BrandTitle.BackgroundTransparency = 1
+BrandTitle.TextXAlignment = Enum.TextXAlignment.Left
+BrandTitle.ZIndex = 5
+
+local GameNameLabel = Instance.new("TextLabel", BrandHeader)
+GameNameLabel.Size = UDim2.new(1, -60, 0, 16)
+GameNameLabel.Position = UDim2.new(0, 56, 0, 37)
+GameNameLabel.Text = OriginalGameName
+GameNameLabel.Font = Enum.Font.Gotham
+GameNameLabel.TextSize = 10
+GameNameLabel.TextColor3 = Theme.TextMuted
+GameNameLabel.BackgroundTransparency = 1
+GameNameLabel.TextXAlignment = Enum.TextXAlignment.Left
+GameNameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+GameNameLabel.ZIndex = 5
+
+-- Nav Category Label
+local NavHeader = Instance.new("TextLabel", Sidebar)
+NavHeader.Size = UDim2.new(1, -28, 0, 16)
+NavHeader.Position = UDim2.new(0, 16, 0, 78)
+NavHeader.Text = "NAVIGATION"
+NavHeader.Font = Enum.Font.GothamBold
+NavHeader.TextSize = 10
+NavHeader.TextColor3 = Theme.TextMuted
+NavHeader.BackgroundTransparency = 1
+NavHeader.TextXAlignment = Enum.TextXAlignment.Left
+NavHeader.ZIndex = 4
 
 local TabList = Instance.new("ScrollingFrame", Sidebar)
-TabList.Size = UDim2.new(1, -16, 1, -70)
-TabList.Position = UDim2.new(0, 8, 0, 55)
+TabList.Size = UDim2.new(1, -20, 1, -138)
+TabList.Position = UDim2.new(0, 10, 0, 100)
 TabList.BackgroundTransparency = 1
 TabList.ScrollBarThickness = 0
+TabList.ZIndex = 4
 
 local TabLayout = Instance.new("UIListLayout", TabList)
-TabLayout.Padding = UDim.new(0, 4)
+TabLayout.Padding = UDim.new(0, 6)
 TabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 
--- Content Area
-local ContentArea = Instance.new("Frame", MainFrame)
-ContentArea.Size = UDim2.new(1, -160, 1, 0)
-ContentArea.Position = UDim2.new(0, 160, 0, 0)
+-- Sidebar Footer
+local SidebarFooter = Instance.new("Frame", Sidebar)
+SidebarFooter.Size = UDim2.new(1, -20, 0, 28)
+SidebarFooter.Position = UDim2.new(0, 10, 1, -36)
+SidebarFooter.BackgroundColor3 = Theme.BgCard
+SidebarFooter.BorderSizePixel = 0
+SidebarFooter.ZIndex = 4
+ApplyCorner(SidebarFooter, 6)
+ApplyStroke(SidebarFooter, Theme.Border, 1, 0.4)
+
+local FooterText = Instance.new("TextLabel", SidebarFooter)
+FooterText.Size = UDim2.new(1, 0, 1, 0)
+FooterText.Text = IsMobile and "Mobile Edition • v2.0" or "Desktop Edition • v2.0"
+FooterText.Font = Enum.Font.GothamMedium
+FooterText.TextSize = 10
+FooterText.TextColor3 = Theme.TextMuted
+FooterText.BackgroundTransparency = 1
+FooterText.ZIndex = 5
+
+-- ====================== CONTENT AREA & TOPBAR ======================
+local ContentArea = Instance.new("Frame", Shell)
+ContentArea.Name = "ContentArea"
+ContentArea.Size = UDim2.new(1, -188, 1, 0)
+ContentArea.Position = UDim2.new(0, 188, 0, 0)
 ContentArea.BackgroundTransparency = 1
+ContentArea.ZIndex = 3
 
-local Header = Instance.new("Frame", ContentArea)
-Header.Size = UDim2.new(1, 0, 0, 50)
-Header.BackgroundTransparency = 1
+local Topbar = Instance.new("Frame", ContentArea)
+Topbar.Name = "Topbar"
+Topbar.Size = UDim2.new(1, 0, 0, 60)
+Topbar.BackgroundTransparency = 1
+Topbar.ZIndex = 4
+MakeDraggable(MainFrame, Topbar)
 
-local ActiveTitle = Instance.new("TextLabel", Header)
-ActiveTitle.Size = UDim2.new(0.45, 0, 1, 0)
-ActiveTitle.Position = UDim2.new(0, 20, 0, 0)
-ActiveTitle.Text = "Farm"
-ActiveTitle.Font = Enum.Font.GothamMedium
+local TopbarDivider = Instance.new("Frame", Topbar)
+TopbarDivider.Size = UDim2.new(1, 0, 0, 1)
+TopbarDivider.Position = UDim2.new(0, 0, 1, -1)
+TopbarDivider.BackgroundColor3 = Theme.Border
+TopbarDivider.BackgroundTransparency = 0.35
+TopbarDivider.BorderSizePixel = 0
+TopbarDivider.ZIndex = 4
+
+local ActiveTitle = Instance.new("TextLabel", Topbar)
+ActiveTitle.Size = UDim2.new(0.5, 0, 0, 22)
+ActiveTitle.Position = UDim2.new(0, 20, 0, 12)
+ActiveTitle.Text = "Farming"
+ActiveTitle.Font = Enum.Font.GothamBold
 ActiveTitle.TextSize = 16
 ActiveTitle.TextColor3 = Theme.TextPrimary
 ActiveTitle.BackgroundTransparency = 1
 ActiveTitle.TextXAlignment = Enum.TextXAlignment.Left
+ActiveTitle.ZIndex = 5
 
-local StatusLabel = Instance.new("TextLabel", Header)
-StatusLabel.Size = UDim2.new(0.55, -20, 1, 0)
-StatusLabel.Position = UDim2.new(0.45, 0, 0, 0)
+local ActiveSubtitle = Instance.new("TextLabel", Topbar)
+ActiveSubtitle.Size = UDim2.new(0.5, 0, 0, 16)
+ActiveSubtitle.Position = UDim2.new(0, 20, 0, 34)
+ActiveSubtitle.Text = "Automated store robberies and race grinding"
+ActiveSubtitle.Font = Enum.Font.Gotham
+ActiveSubtitle.TextSize = 11
+ActiveSubtitle.TextColor3 = Theme.TextMuted
+ActiveSubtitle.BackgroundTransparency = 1
+ActiveSubtitle.TextXAlignment = Enum.TextXAlignment.Left
+ActiveSubtitle.ZIndex = 5
+
+-- Top-Right Status Pill (Idle / Active / Running)
+local StatusPill = Instance.new("Frame", Topbar)
+StatusPill.Name = "StatusPill"
+StatusPill.AnchorPoint = Vector2.new(1, 0.5)
+StatusPill.Size = UDim2.new(0, 175, 0, 28)
+StatusPill.Position = UDim2.new(1, -18, 0.5, 0)
+StatusPill.BackgroundColor3 = Theme.BgCard
+StatusPill.BorderSizePixel = 0
+StatusPill.ZIndex = 5
+ApplyCorner(StatusPill, 14)
+local StatusStroke = ApplyStroke(StatusPill, Theme.Border, 1, 0.2)
+
+local StatusDot = Instance.new("Frame", StatusPill)
+StatusDot.Size = UDim2.new(0, 8, 0, 8)
+StatusDot.Position = UDim2.new(0, 12, 0.5, -4)
+StatusDot.BackgroundColor3 = Theme.StatusIdle
+StatusDot.BorderSizePixel = 0
+StatusDot.ZIndex = 6
+ApplyCorner(StatusDot, 99)
+
+local StatusLabel = Instance.new("TextLabel", StatusPill)
+StatusLabel.Size = UDim2.new(1, -30, 1, 0)
+StatusLabel.Position = UDim2.new(0, 26, 0, 0)
 StatusLabel.Text = "Idle"
-StatusLabel.Font = Enum.Font.Gotham
-StatusLabel.TextSize = 12
+StatusLabel.Font = Enum.Font.GothamMedium
+StatusLabel.TextSize = 11
 StatusLabel.TextColor3 = Theme.TextSecondary
 StatusLabel.BackgroundTransparency = 1
-StatusLabel.TextXAlignment = Enum.TextXAlignment.Right
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+StatusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+StatusLabel.ZIndex = 6
 
 task.spawn(function()
-    while task.wait(0.25) do
-        if StatusLabel then
-            StatusLabel.Text = tostring(CurrentStatus)
+    while not IsUnloaded do
+        task.wait(0.25)
+        if IsUnloaded then break end
+        if StatusLabel and StatusLabel.Parent then
+            local rawStatus = tostring(CurrentStatus)
+            local anyModActive = CarModsEnabled or HighwayNoclipEnabled or InfJumpEnabled or GhostModeEnabled or AntiArrestEnabled or LowQualityEnabled
+            local isRunningTask = AutoFarmEnabled or AutoDragRaceEnabled or isAutoRacing
+
+            if isRunningTask then
+                StatusLabel.Text = (rawStatus ~= "Idle") and ("Running • " .. rawStatus) or "Running"
+                StatusLabel.TextColor3 = Theme.TextPrimary
+                StatusDot.BackgroundColor3 = Theme.StatusRunning
+                StatusStroke.Color = Theme.StatusRunning
+            elseif anyModActive then
+                StatusLabel.Text = "Active"
+                StatusLabel.TextColor3 = Theme.TextPrimary
+                StatusDot.BackgroundColor3 = Theme.StatusActive
+                StatusStroke.Color = Theme.StatusActive
+            else
+                StatusLabel.Text = "Idle"
+                StatusLabel.TextColor3 = Theme.TextSecondary
+                StatusDot.BackgroundColor3 = Theme.StatusIdle
+                StatusStroke.Color = Theme.Border
+            end
         end
     end
 end)
 
+-- Pages Container
 local PagesContainer = Instance.new("Frame", ContentArea)
-PagesContainer.Size = UDim2.new(1, -30, 1, -65)
-PagesContainer.Position = UDim2.new(0, 15, 0, 50)
+PagesContainer.Size = UDim2.new(1, -32, 1, -76)
+PagesContainer.Position = UDim2.new(0, 16, 0, 68)
 PagesContainer.BackgroundTransparency = 1
+PagesContainer.ZIndex = 4
 
 local Pages = {}
 local Tabs = {}
+local ActiveTabName = nil
 
-local function SelectTab(tabBtn, pageFrame, name)
-    for _, tab in ipairs(Tabs) do
-        TweenService:Create(tab, TweenInfo.new(0.2), {
-            BackgroundColor3 = Theme.Sidebar,
-            TextColor3 = Theme.TextSecondary
+local function SelectTab(tabEntry)
+    ActiveTabName = tabEntry.Name
+    for _, entry in ipairs(Tabs) do
+        local isSelected = (entry == tabEntry)
+        TweenService:Create(entry.Button, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+            BackgroundColor3 = isSelected and Theme.BgControl or Theme.BgSurface,
+            BackgroundTransparency = isSelected and 0 or 1
         }):Play()
+        TweenService:Create(entry.Label, TweenInfo.new(0.2), {
+            TextColor3 = isSelected and Theme.TextPrimary or Theme.TextSecondary
+        }):Play()
+        TweenService:Create(entry.IconLabel, TweenInfo.new(0.2), {
+            TextColor3 = isSelected and Theme.Accent or Theme.TextMuted
+        }):Play()
+        TweenService:Create(entry.Indicator, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+            BackgroundTransparency = isSelected and 0 or 1,
+            Size = isSelected and UDim2.new(0, 3, 0, 20) or UDim2.new(0, 3, 0, 6)
+        }):Play()
+        entry.Stroke.Transparency = isSelected and 0.3 or 1
+        entry.Page.Visible = isSelected
     end
-    for _, page in pairs(Pages) do
-        page.Visible = false
-    end
-    TweenService:Create(tabBtn, TweenInfo.new(0.2), {
-        BackgroundColor3 = Theme.Card,
-        TextColor3 = Theme.TextPrimary
-    }):Play()
-    pageFrame.Visible = true
-    ActiveTitle.Text = name
+    ActiveTitle.Text = tabEntry.Name
+    ActiveSubtitle.Text = tabEntry.Subtitle
 end
 
-local function CreateTab(name)
+local function CreateTab(name, iconText, subtitle)
     local TabBtn = Instance.new("TextButton", TabList)
-    TabBtn.Size = UDim2.new(1, 0, 0, 32)
-    TabBtn.BackgroundColor3 = Theme.Sidebar
-    TabBtn.Text = name
-    TabBtn.TextColor3 = Theme.TextSecondary
-    TabBtn.Font = Enum.Font.GothamMedium
-    TabBtn.TextSize = 12
-    Instance.new("UICorner", TabBtn).CornerRadius = UDim.new(0, 6)
-    
-    local PageFrame = Instance.new("ScrollingFrame", PagesContainer)
-    PageFrame.Size = UDim2.new(1, 0, 1, 0)
-    PageFrame.BackgroundTransparency = 1
-    PageFrame.ScrollBarThickness = 2
-    PageFrame.ScrollBarImageColor3 = Theme.Accent
-    PageFrame.Visible = false
-    
-    local PageLayout = Instance.new("UIListLayout", PageFrame)
-    PageLayout.Padding = UDim.new(0, 8)
-    PageLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    
-    PageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        PageFrame.CanvasSize = UDim2.new(0, 0, 0, PageLayout.AbsoluteContentSize.Y + 15)
-    end)
-    
-    table.insert(Tabs, TabBtn)
-    Pages[name] = PageFrame
-    
-    TabBtn.MouseButton1Click:Connect(function()
-        SelectTab(TabBtn, PageFrame, name)
-    end)
-    
-    return PageFrame, TabBtn
-end
+    TabBtn.Size = UDim2.new(1, 0, 0, 38)
+    TabBtn.BackgroundColor3 = Theme.BgSurface
+    TabBtn.BackgroundTransparency = 1
+    TabBtn.Text = ""
+    TabBtn.AutoButtonColor = false
+    TabBtn.ZIndex = 5
+    ApplyCorner(TabBtn, 8)
+    local TabStroke = ApplyStroke(TabBtn, Theme.Accent, 1, 1)
 
-local function CreateSection(page, title)
-    local Label = Instance.new("TextLabel", page)
-    Label.Size = UDim2.new(1, 0, 0, 20)
-    Label.Text = title
+    local Indicator = Instance.new("Frame", TabBtn)
+    Indicator.AnchorPoint = Vector2.new(0, 0.5)
+    Indicator.Size = UDim2.new(0, 3, 0, 6)
+    Indicator.Position = UDim2.new(0, 0, 0.5, 0)
+    Indicator.BackgroundColor3 = Theme.Accent
+    Indicator.BackgroundTransparency = 1
+    Indicator.BorderSizePixel = 0
+    Indicator.ZIndex = 6
+    ApplyCorner(Indicator, 4)
+
+    local IconLabel = Instance.new("TextLabel", TabBtn)
+    IconLabel.Size = UDim2.new(0, 24, 1, 0)
+    IconLabel.Position = UDim2.new(0, 12, 0, 0)
+    IconLabel.Text = iconText
+    IconLabel.Font = Enum.Font.GothamBold
+    IconLabel.TextSize = 14
+    IconLabel.TextColor3 = Theme.TextMuted
+    IconLabel.BackgroundTransparency = 1
+    IconLabel.ZIndex = 6
+
+    local Label = Instance.new("TextLabel", TabBtn)
+    Label.Size = UDim2.new(1, -44, 1, 0)
+    Label.Position = UDim2.new(0, 40, 0, 0)
+    Label.Text = name
     Label.Font = Enum.Font.GothamMedium
-    Label.TextSize = 12
-    Label.TextColor3 = Theme.TextPrimary
-    Label.BackgroundTransparency = 1
-    Label.TextXAlignment = Enum.TextXAlignment.Left
-    return Label
-end
-
-local function CreateToggle(page, text, defaultState, callback)
-    local Frame = Instance.new("Frame", page)
-    Frame.Size = UDim2.new(1, 0, 0, 40)
-    Frame.BackgroundColor3 = Theme.Card
-    Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 6)
-    ApplyStroke(Frame)
-    
-    local Label = Instance.new("TextLabel", Frame)
-    Label.Size = UDim2.new(0.7, 0, 1, 0)
-    Label.Position = UDim2.new(0, 12, 0, 0)
-    Label.Text = text
-    Label.Font = Enum.Font.Gotham
-    Label.TextSize = 12
+    Label.TextSize = 13
     Label.TextColor3 = Theme.TextSecondary
     Label.BackgroundTransparency = 1
     Label.TextXAlignment = Enum.TextXAlignment.Left
-    
-    local Btn = Instance.new("TextButton", Frame)
-    Btn.Size = UDim2.new(0, 40, 0, 20)
-    Btn.Position = UDim2.new(1, -52, 0.5, -10)
-    Btn.BackgroundColor3 = defaultState and Theme.Accent or Theme.ToggleOff
-    Btn.Text = ""
-    Instance.new("UICorner", Btn).CornerRadius = UDim.new(1, 0)
-    
-    local Dot = Instance.new("Frame", Btn)
-    Dot.Size = UDim2.new(0, 16, 0, 16)
-    Dot.Position = defaultState and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
-    Dot.BackgroundColor3 = Color3.new(1, 1, 1)
-    Instance.new("UICorner", Dot).CornerRadius = UDim.new(1, 0)
-    
-    local state = defaultState
-    Btn.MouseButton1Click:Connect(function()
-        state = not state
-        TweenService:Create(Btn, TweenInfo.new(0.2), {BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff}):Play()
-        TweenService:Create(Dot, TweenInfo.new(0.2), {Position = state and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)}):Play()
-        if state then
-            TweenService:Create(Label, TweenInfo.new(0.2), {TextColor3 = Theme.TextPrimary}):Play()
-        else
-            TweenService:Create(Label, TweenInfo.new(0.2), {TextColor3 = Theme.TextSecondary}):Play()
+    Label.ZIndex = 6
+
+    local PageFrame = Instance.new("ScrollingFrame", PagesContainer)
+    PageFrame.Name = name .. "Page"
+    PageFrame.Size = UDim2.new(1, 0, 1, 0)
+    PageFrame.BackgroundTransparency = 1
+    PageFrame.BorderSizePixel = 0
+    PageFrame.ScrollBarThickness = 3
+    PageFrame.ScrollBarImageColor3 = Theme.Accent
+    PageFrame.ScrollBarImageTransparency = 0.35
+    PageFrame.Visible = false
+    PageFrame.ZIndex = 4
+
+    local PageLayout = Instance.new("UIListLayout", PageFrame)
+    PageLayout.Padding = UDim.new(0, 12)
+    PageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local PagePad = Instance.new("UIPadding", PageFrame)
+    PagePad.PaddingRight = UDim.new(0, 6)
+    PagePad.PaddingBottom = UDim.new(0, 12)
+
+    PageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        PageFrame.CanvasSize = UDim2.new(0, 0, 0, PageLayout.AbsoluteContentSize.Y + 18)
+    end)
+
+    local entry = {
+        Name = name,
+        Subtitle = subtitle or "",
+        Button = TabBtn,
+        Label = Label,
+        IconLabel = IconLabel,
+        Indicator = Indicator,
+        Stroke = TabStroke,
+        Page = PageFrame
+    }
+    table.insert(Tabs, entry)
+    Pages[name] = PageFrame
+
+    TabBtn.MouseEnter:Connect(function()
+        if ActiveTabName ~= name then
+            TweenService:Create(TabBtn, TweenInfo.new(0.15), {
+                BackgroundColor3 = Theme.BgCard,
+                BackgroundTransparency = 0.3
+            }):Play()
+            TweenService:Create(Label, TweenInfo.new(0.15), {TextColor3 = Theme.TextPrimary}):Play()
         end
+    end)
+
+    TabBtn.MouseLeave:Connect(function()
+        if ActiveTabName ~= name then
+            TweenService:Create(TabBtn, TweenInfo.new(0.15), {
+                BackgroundTransparency = 1
+            }):Play()
+            TweenService:Create(Label, TweenInfo.new(0.15), {TextColor3 = Theme.TextSecondary}):Play()
+        end
+    end)
+
+    TabBtn.MouseButton1Click:Connect(function()
+        SelectTab(entry)
+    end)
+
+    return PageFrame, entry
+end
+
+-- ====================== CARD & CONTROL BUILDERS ======================
+local function CreateCard(page, title, subtitle)
+    local Card = Instance.new("Frame", page)
+    Card.Size = UDim2.new(1, 0, 0, 0)
+    Card.AutomaticSize = Enum.AutomaticSize.Y
+    Card.BackgroundColor3 = Theme.BgCard
+    Card.BorderSizePixel = 0
+    Card.ZIndex = 5
+    ApplyCorner(Card, 10)
+    ApplyStroke(Card, Theme.Border, 1, 0.25)
+
+    local CardPad = Instance.new("UIPadding", Card)
+    CardPad.PaddingTop = UDim.new(0, 12)
+    CardPad.PaddingBottom = UDim.new(0, 12)
+    CardPad.PaddingLeft = UDim.new(0, 14)
+    CardPad.PaddingRight = UDim.new(0, 14)
+
+    local CardLayout = Instance.new("UIListLayout", Card)
+    CardLayout.Padding = UDim.new(0, 8)
+    CardLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local HeaderBox = Instance.new("Frame", Card)
+    HeaderBox.Size = UDim2.new(1, 0, 0, subtitle and 32 or 18)
+    HeaderBox.BackgroundTransparency = 1
+    HeaderBox.ZIndex = 6
+
+    local TitleLbl = Instance.new("TextLabel", HeaderBox)
+    TitleLbl.Size = UDim2.new(1, 0, 0, 16)
+    TitleLbl.Text = title
+    TitleLbl.Font = Enum.Font.GothamBold
+    TitleLbl.TextSize = 13
+    TitleLbl.TextColor3 = Theme.TextPrimary
+    TitleLbl.BackgroundTransparency = 1
+    TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    TitleLbl.ZIndex = 6
+
+    if subtitle then
+        local SubLbl = Instance.new("TextLabel", HeaderBox)
+        SubLbl.Size = UDim2.new(1, 0, 0, 14)
+        SubLbl.Position = UDim2.new(0, 0, 0, 17)
+        SubLbl.Text = subtitle
+        SubLbl.Font = Enum.Font.Gotham
+        SubLbl.TextSize = 11
+        SubLbl.TextColor3 = Theme.TextMuted
+        SubLbl.BackgroundTransparency = 1
+        SubLbl.TextXAlignment = Enum.TextXAlignment.Left
+        SubLbl.ZIndex = 6
+    end
+
+    return Card
+end
+
+local function CreateToggle(parent, text, defaultState, callback)
+    local Row = Instance.new("TextButton", parent)
+    Row.Size = UDim2.new(1, 0, 0, 42)
+    Row.BackgroundColor3 = Theme.BgControl
+    Row.Text = ""
+    Row.AutoButtonColor = false
+    Row.ZIndex = 6
+    ApplyCorner(Row, 8)
+    local RowStroke = ApplyStroke(Row, Theme.Border, 1, 0.45)
+
+    local Label = Instance.new("TextLabel", Row)
+    Label.Size = UDim2.new(1, -72, 1, 0)
+    Label.Position = UDim2.new(0, 12, 0, 0)
+    Label.Text = text
+    Label.Font = Enum.Font.GothamMedium
+    Label.TextSize = 12
+    Label.TextColor3 = defaultState and Theme.TextPrimary or Theme.TextSecondary
+    Label.BackgroundTransparency = 1
+    Label.TextXAlignment = Enum.TextXAlignment.Left
+    Label.ZIndex = 7
+
+    local Track = Instance.new("Frame", Row)
+    Track.Size = UDim2.new(0, 42, 0, 22)
+    Track.Position = UDim2.new(1, -54, 0.5, -11)
+    Track.BackgroundColor3 = defaultState and Theme.Accent or Theme.ToggleOff
+    Track.BorderSizePixel = 0
+    Track.ZIndex = 7
+    ApplyCorner(Track, 99)
+
+    local Dot = Instance.new("Frame", Track)
+    Dot.Size = UDim2.new(0, 16, 0, 16)
+    Dot.Position = defaultState and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+    Dot.BackgroundColor3 = Color3.new(1, 1, 1)
+    Dot.BorderSizePixel = 0
+    Dot.ZIndex = 8
+    ApplyCorner(Dot, 99)
+
+    Row.MouseEnter:Connect(function()
+        TweenService:Create(Row, TweenInfo.new(0.15), {BackgroundColor3 = Theme.BgControlHover}):Play()
+    end)
+    Row.MouseLeave:Connect(function()
+        TweenService:Create(Row, TweenInfo.new(0.15), {BackgroundColor3 = Theme.BgControl}):Play()
+    end)
+
+    local state = defaultState
+    Row.MouseButton1Click:Connect(function()
+        state = not state
+        TweenService:Create(Track, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+            BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff
+        }):Play()
+        TweenService:Create(Dot, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+        }):Play()
+        TweenService:Create(Label, TweenInfo.new(0.2), {
+            TextColor3 = state and Theme.TextPrimary or Theme.TextSecondary
+        }):Play()
+        TweenService:Create(RowStroke, TweenInfo.new(0.2), {
+            Color = state and Theme.Accent or Theme.Border,
+            Transparency = state and 0.45 or 0.45
+        }):Play()
         callback(state)
     end)
 end
 
-local function CreateSlider(page, text, min, max, default, callback)
-    local Frame = Instance.new("Frame", page)
-    Frame.Size = UDim2.new(1, 0, 0, 50)
-    Frame.BackgroundColor3 = Theme.Card
-    Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 6)
-    ApplyStroke(Frame)
-    
+local function CreateSlider(parent, text, min, max, default, callback)
+    local Frame = Instance.new("Frame", parent)
+    Frame.Size = UDim2.new(1, 0, 0, 56)
+    Frame.BackgroundColor3 = Theme.BgControl
+    Frame.BorderSizePixel = 0
+    Frame.ZIndex = 6
+    ApplyCorner(Frame, 8)
+    ApplyStroke(Frame, Theme.Border, 1, 0.45)
+
     local Label = Instance.new("TextLabel", Frame)
-    Label.Size = UDim2.new(0.65, 0, 0, 24)
-    Label.Position = UDim2.new(0, 12, 0, 2)
+    Label.Size = UDim2.new(0.7, 0, 0, 22)
+    Label.Position = UDim2.new(0, 12, 0, 7)
     Label.Text = text
-    Label.Font = Enum.Font.Gotham
+    Label.Font = Enum.Font.GothamMedium
     Label.TextSize = 12
     Label.TextColor3 = Theme.TextSecondary
     Label.BackgroundTransparency = 1
     Label.TextXAlignment = Enum.TextXAlignment.Left
-    
-    local ValLabel = Instance.new("TextLabel", Frame)
-    ValLabel.Size = UDim2.new(0.35, -12, 0, 24)
-    ValLabel.Position = UDim2.new(0.65, 0, 0, 2)
+    Label.ZIndex = 7
+
+    local ValBadge = Instance.new("Frame", Frame)
+    ValBadge.Size = UDim2.new(0, 44, 0, 20)
+    ValBadge.Position = UDim2.new(1, -56, 0, 8)
+    ValBadge.BackgroundColor3 = Theme.BgSurface
+    ValBadge.BorderSizePixel = 0
+    ValBadge.ZIndex = 7
+    ApplyCorner(ValBadge, 5)
+    ApplyStroke(ValBadge, Theme.Border, 1, 0.3)
+
+    local ValLabel = Instance.new("TextLabel", ValBadge)
+    ValLabel.Size = UDim2.new(1, 0, 1, 0)
     ValLabel.Text = tostring(default)
-    ValLabel.Font = Enum.Font.GothamMedium
-    ValLabel.TextSize = 12
+    ValLabel.Font = Enum.Font.GothamBold
+    ValLabel.TextSize = 11
     ValLabel.TextColor3 = Theme.TextPrimary
     ValLabel.BackgroundTransparency = 1
-    ValLabel.TextXAlignment = Enum.TextXAlignment.Right
-    
+    ValLabel.ZIndex = 8
+
     local Track = Instance.new("Frame", Frame)
-    Track.Size = UDim2.new(1, -24, 0, 4)
-    Track.Position = UDim2.new(0, 12, 0, 34)
+    Track.Size = UDim2.new(1, -24, 0, 6)
+    Track.Position = UDim2.new(0, 12, 0, 38)
     Track.BackgroundColor3 = Theme.ToggleOff
-    Instance.new("UICorner", Track).CornerRadius = UDim.new(1, 0)
-    
+    Track.BorderSizePixel = 0
+    Track.ZIndex = 7
+    ApplyCorner(Track, 99)
+
     local Fill = Instance.new("Frame", Track)
     Fill.Size = UDim2.new(math.clamp((default - min) / (max - min), 0, 1), 0, 1, 0)
     Fill.BackgroundColor3 = Theme.Accent
-    Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
-    
+    Fill.BorderSizePixel = 0
+    Fill.ZIndex = 8
+    ApplyCorner(Fill, 99)
+    ApplyGradient(Fill, Theme.Accent, Theme.AccentAlt, 0)
+
     local Handle = Instance.new("Frame", Fill)
-    Handle.Size = UDim2.new(0, 12, 0, 12)
-    Handle.Position = UDim2.new(1, -6, 0.5, -6)
+    Handle.Size = UDim2.new(0, 14, 0, 14)
+    Handle.Position = UDim2.new(1, -7, 0.5, -7)
     Handle.BackgroundColor3 = Color3.new(1, 1, 1)
-    Instance.new("UICorner", Handle).CornerRadius = UDim.new(1, 0)
-    
+    Handle.BorderSizePixel = 0
+    Handle.ZIndex = 9
+    ApplyCorner(Handle, 99)
+    ApplyStroke(Handle, Theme.Accent, 1.5, 0)
+
     local dragging = false
     local function update(input)
         local pos = math.clamp((input.Position.X - Track.AbsolutePosition.X) / Track.AbsoluteSize.X, 0, 1)
@@ -1085,194 +1586,287 @@ local function CreateSlider(page, text, min, max, default, callback)
         Fill.Size = UDim2.new(pos, 0, 1, 0)
         callback(val)
     end
-    
+
     Track.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             update(input)
         end
     end)
-    
-    UIS.InputEnded:Connect(function(input)
+
+    trackConn(UIS.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = false
         end
-    end)
-    
-    UIS.InputChanged:Connect(function(input)
+    end))
+
+    trackConn(UIS.InputChanged:Connect(function(input)
+        if IsUnloaded then return end
         if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             update(input)
         end
-    end)
+    end))
 end
 
-local function CreateDropdown(page, text, options, default, callback)
-    local Frame = Instance.new("Frame", page)
-    Frame.Size = UDim2.new(1, 0, 0, 40)
-    Frame.BackgroundColor3 = Theme.Card
+local function CreateDropdown(parent, text, options, default, callback)
+    local Frame = Instance.new("Frame", parent)
+    Frame.Size = UDim2.new(1, 0, 0, 44)
+    Frame.BackgroundColor3 = Theme.BgControl
     Frame.ClipsDescendants = true
-    Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 6)
-    ApplyStroke(Frame)
-    
-    local Label = Instance.new("TextLabel", Frame)
-    Label.Size = UDim2.new(0.5, 0, 0, 40)
+    Frame.BorderSizePixel = 0
+    Frame.ZIndex = 6
+    ApplyCorner(Frame, 8)
+    local DropStroke = ApplyStroke(Frame, Theme.Border, 1, 0.45)
+
+    local HeaderBtn = Instance.new("TextButton", Frame)
+    HeaderBtn.Size = UDim2.new(1, 0, 0, 44)
+    HeaderBtn.BackgroundTransparency = 1
+    HeaderBtn.Text = ""
+    HeaderBtn.ZIndex = 7
+
+    local Label = Instance.new("TextLabel", HeaderBtn)
+    Label.Size = UDim2.new(0.55, 0, 1, 0)
     Label.Position = UDim2.new(0, 12, 0, 0)
     Label.Text = text
-    Label.Font = Enum.Font.Gotham
+    Label.Font = Enum.Font.GothamMedium
     Label.TextSize = 12
     Label.TextColor3 = Theme.TextSecondary
     Label.BackgroundTransparency = 1
     Label.TextXAlignment = Enum.TextXAlignment.Left
-    
-    local DropBtn = Instance.new("TextButton", Frame)
-    DropBtn.Size = UDim2.new(0.4, 0, 0, 24)
-    DropBtn.Position = UDim2.new(0.6, -10, 0, 8)
-    DropBtn.BackgroundColor3 = Theme.Background
-    DropBtn.Text = default .. "  ▼"
-    DropBtn.TextColor3 = Theme.TextPrimary
-    DropBtn.Font = Enum.Font.GothamMedium
-    DropBtn.TextSize = 11
-    Instance.new("UICorner", DropBtn).CornerRadius = UDim.new(0, 4)
-    ApplyStroke(DropBtn)
-    
+    Label.ZIndex = 7
+
+    local ValuePill = Instance.new("Frame", HeaderBtn)
+    ValuePill.Size = UDim2.new(0, 120, 0, 26)
+    ValuePill.Position = UDim2.new(1, -132, 0.5, -13)
+    ValuePill.BackgroundColor3 = Theme.BgSurface
+    ValuePill.BorderSizePixel = 0
+    ValuePill.ZIndex = 7
+    ApplyCorner(ValuePill, 6)
+    ApplyStroke(ValuePill, Theme.Border, 1, 0.25)
+
+    local ValueLbl = Instance.new("TextLabel", ValuePill)
+    ValueLbl.Size = UDim2.new(1, -16, 1, 0)
+    ValueLbl.Position = UDim2.new(0, 8, 0, 0)
+    ValueLbl.Text = default .. "   ▾"
+    ValueLbl.Font = Enum.Font.GothamMedium
+    ValueLbl.TextSize = 11
+    ValueLbl.TextColor3 = Theme.TextPrimary
+    ValueLbl.BackgroundTransparency = 1
+    ValueLbl.TextXAlignment = Enum.TextXAlignment.Right
+    ValueLbl.ZIndex = 8
+
     local isOpen = false
-    DropBtn.MouseButton1Click:Connect(function()
-        isOpen = not isOpen
-        TweenService:Create(Frame, TweenInfo.new(0.2, Enum.EasingStyle.Sine), {
-            Size = isOpen and UDim2.new(1, 0, 0, 40 + (#options * 30)) or UDim2.new(1, 0, 0, 40)
+    local selected = default
+
+    local function toggleDropdown(forceClose)
+        if forceClose then
+            isOpen = false
+        else
+            isOpen = not isOpen
+        end
+        local targetHeight = isOpen and (48 + (#options * 32)) or 44
+        TweenService:Create(Frame, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+            Size = UDim2.new(1, 0, 0, targetHeight)
         }):Play()
-        DropBtn.Text = default .. (isOpen and "  ▲" or "  ▼")
+        TweenService:Create(DropStroke, TweenInfo.new(0.2), {
+            Color = isOpen and Theme.Accent or Theme.Border
+        }):Play()
+        ValueLbl.Text = selected .. (isOpen and "   ▴" or "   ▾")
+    end
+
+    HeaderBtn.MouseEnter:Connect(function()
+        TweenService:Create(Frame, TweenInfo.new(0.15), {BackgroundColor3 = Theme.BgControlHover}):Play()
     end)
-    
+    HeaderBtn.MouseLeave:Connect(function()
+        TweenService:Create(Frame, TweenInfo.new(0.15), {BackgroundColor3 = Theme.BgControl}):Play()
+    end)
+    HeaderBtn.MouseButton1Click:Connect(function()
+        toggleDropdown(false)
+    end)
+
     for i, opt in ipairs(options) do
         local OptBtn = Instance.new("TextButton", Frame)
-        OptBtn.Size = UDim2.new(1, -20, 0, 24)
-        OptBtn.Position = UDim2.new(0, 10, 0, 42 + ((i - 1) * 28))
-        OptBtn.BackgroundColor3 = Theme.Background
-        OptBtn.Text = opt
-        OptBtn.TextColor3 = Theme.TextSecondary
-        OptBtn.Font = Enum.Font.Gotham
+        OptBtn.Size = UDim2.new(1, -20, 0, 28)
+        OptBtn.Position = UDim2.new(0, 10, 0, 44 + ((i - 1) * 32))
+        OptBtn.BackgroundColor3 = Theme.BgSurface
+        OptBtn.Text = "   " .. opt
+        OptBtn.TextColor3 = (opt == selected) and Theme.Accent or Theme.TextSecondary
+        OptBtn.Font = Enum.Font.GothamMedium
         OptBtn.TextSize = 11
-        Instance.new("UICorner", OptBtn).CornerRadius = UDim.new(0, 4)
-        
+        OptBtn.TextXAlignment = Enum.TextXAlignment.Left
+        OptBtn.AutoButtonColor = false
+        OptBtn.ZIndex = 7
+        ApplyCorner(OptBtn, 6)
+
+        OptBtn.MouseEnter:Connect(function()
+            TweenService:Create(OptBtn, TweenInfo.new(0.12), {BackgroundColor3 = Theme.BgControlHover}):Play()
+        end)
+        OptBtn.MouseLeave:Connect(function()
+            TweenService:Create(OptBtn, TweenInfo.new(0.12), {BackgroundColor3 = Theme.BgSurface}):Play()
+        end)
+
         OptBtn.MouseButton1Click:Connect(function()
-            default = opt
-            isOpen = false
-            DropBtn.Text = opt .. "  ▼"
-            TweenService:Create(Frame, TweenInfo.new(0.2), {Size = UDim2.new(1, 0, 0, 40)}):Play()
+            selected = opt
+            for _, child in ipairs(Frame:GetChildren()) do
+                if child:IsA("TextButton") and child ~= HeaderBtn then
+                    child.TextColor3 = (child == OptBtn) and Theme.Accent or Theme.TextSecondary
+                end
+            end
+            toggleDropdown(true)
             callback(opt)
         end)
     end
 end
 
-local function CreateButton(page, text, callback)
-    local Btn = Instance.new("TextButton", page)
-    Btn.Size = UDim2.new(1, 0, 0, 36)
-    Btn.BackgroundColor3 = Theme.Card
+local function CreateButton(parent, text, callback, isDanger)
+    local baseBg = isDanger and Theme.DangerBg or Theme.BgControl
+    local hoverBg = isDanger and Color3.fromRGB(68, 28, 36) or Theme.BgControlHover
+    local borderCol = isDanger and Theme.Danger or Theme.Border
+    local textCol = isDanger and Color3.fromRGB(255, 130, 130) or Theme.TextPrimary
+
+    local Btn = Instance.new("TextButton", parent)
+    Btn.Size = UDim2.new(1, 0, 0, 38)
+    Btn.BackgroundColor3 = baseBg
     Btn.Text = text
     Btn.Font = Enum.Font.GothamMedium
     Btn.TextSize = 12
-    Btn.TextColor3 = Theme.TextPrimary
-    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 6)
-    ApplyStroke(Btn)
-    
+    Btn.TextColor3 = textCol
+    Btn.AutoButtonColor = false
+    Btn.ZIndex = 6
+    ApplyCorner(Btn, 8)
+    ApplyStroke(Btn, borderCol, 1, isDanger and 0.35 or 0.45)
+
+    Btn.MouseEnter:Connect(function()
+        TweenService:Create(Btn, TweenInfo.new(0.15), {BackgroundColor3 = hoverBg}):Play()
+    end)
+    Btn.MouseLeave:Connect(function()
+        TweenService:Create(Btn, TweenInfo.new(0.15), {BackgroundColor3 = baseBg}):Play()
+    end)
     Btn.MouseButton1Click:Connect(callback)
 end
 
--- ====================== BUILD TABS & CONTROLS ======================
-local FarmPage, FarmTab = CreateTab("Farming")
-local CarPage, CarTab = CreateTab("Vehicle")
-local HighwayPage, HighwayTab = CreateTab("Highway")
-local PlayerPage, PlayerTab = CreateTab("Player")
-local SettingsPage, SettingsTab = CreateTab("Settings")
+-- ====================== FULL CLEANUP FUNCTION ======================
+local function UnloadHub()
+    if IsUnloaded then return end
+    IsUnloaded = true
 
--- FARMING
-CreateSection(FarmPage, "Store Farming")
-CreateToggle(FarmPage, "Enable Auto Rob", false, function(state)
+    AutoFarmEnabled = false
+    AntiArrestEnabled = false
+    AutoDragRaceEnabled = false
+    GhostModeEnabled = false
+    HighwayNoclipEnabled = false
+    CarModsEnabled = false
+    InfJumpEnabled = false
+    isAutoRacing = false
+    ActiveRacePath = nil
+
+    pcall(function()
+        VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game)
+    end)
+
+    local root = getRoot()
+    if root and root.Name == "HumanoidRootPart" and root.Anchored then
+        root.Anchored = false
+    end
+
+    restoreGhostMode()
+    if LowQualityEnabled then
+        setLowQuality(false)
+    end
+
+    for _, conn in ipairs(Connections) do
+        pcall(function()
+            conn:Disconnect()
+        end)
+    end
+    table.clear(Connections)
+    table.clear(PromptCache)
+
+    if ScreenGui and ScreenGui.Parent then
+        ScreenGui:Destroy()
+    end
+end
+
+-- ====================== BUILD TABS & ORGANIZED CARDS ======================
+local FarmPage, FarmTab = CreateTab("Farming", "◆", "Automated store robberies and race grinding")
+local CarPage, CarTab = CreateTab("Vehicle", "▲", "Custom top speed and acceleration tuning")
+local HighwayPage, HighwayTab = CreateTab("Highway", "≡", "Traffic collision bypass for high-speed runs")
+local PlayerPage, PlayerTab = CreateTab("Player", "●", "Character movement and anti-arrest defenses")
+local SettingsPage, SettingsTab = CreateTab("Settings", "⚙", "Performance, teleports, and session controls")
+
+-- FARMING PAGE
+local StoreCard = CreateCard(FarmPage, "Store Farming", "Automatically rob stores, collect cash, and sell loot")
+CreateToggle(StoreCard, "Enable Auto Rob", false, function(state)
     AutoFarmEnabled = state
     if not state and not AutoDragRaceEnabled then CurrentStatus = "Idle" end
 end)
 
-CreateSection(FarmPage, "Race Farming")
-CreateDropdown(FarmPage, "Select Track", {"Drag", "ATW"}, "Drag", function(val)
+local RaceCard = CreateCard(FarmPage, "Race Farming", "Queue and auto-drive drag or highway races")
+CreateDropdown(RaceCard, "Select Track", {"Drag", "ATW"}, "Drag", function(val)
     SelectedRaceType = val
 end)
-CreateToggle(FarmPage, "Enable Auto Race", false, function(state)
+CreateToggle(RaceCard, "Enable Auto Race", false, function(state)
     AutoDragRaceEnabled = state
     if not state and not AutoFarmEnabled then CurrentStatus = "Idle" end
 end)
 
--- VEHICLE
-CreateSection(CarPage, "Performance Adjustments")
-CreateToggle(CarPage, "Enable Speed Mods", false, function(state)
+-- VEHICLE PAGE
+local VehicleCard = CreateCard(CarPage, "Performance Adjustments", "Tune vehicle top speed and acceleration curve")
+CreateToggle(VehicleCard, "Enable Speed Mods", false, function(state)
     CarModsEnabled = state
 end)
-CreateSlider(CarPage, "Max Speed", 50, 350, 160, function(val)
+CreateSlider(VehicleCard, "Max Speed", 50, 350, 160, function(val)
     ModMaxSpeed = val
 end)
-CreateSlider(CarPage, "Acceleration", 1, 25, 8, function(val)
+CreateSlider(VehicleCard, "Acceleration", 1, 25, 8, function(val)
     ModAcceleration = val
 end)
 
--- HIGHWAY (TRAFFIC NOCLIP)
-CreateSection(HighwayPage, "Traffic Mods")
-CreateToggle(HighwayPage, "Highway Traffic Noclip", false, function(state)
+-- HIGHWAY PAGE
+local HighwayCard = CreateCard(HighwayPage, "Traffic Mods", "Phase cleanly through AI traffic hitboxes")
+CreateToggle(HighwayCard, "Highway Traffic Noclip", false, function(state)
     HighwayNoclipEnabled = state
 end)
 
--- PLAYER
-CreateSection(PlayerPage, "Movement")
-CreateToggle(PlayerPage, "Infinite Jump", false, function(state)
+-- PLAYER PAGE
+local MovementCard = CreateCard(PlayerPage, "Movement", "Customize on-foot speed and jump physics")
+CreateToggle(MovementCard, "Infinite Jump", false, function(state)
     InfJumpEnabled = state
 end)
-CreateSlider(PlayerPage, "Jump Power", 50, 200, 50, function(val)
+CreateSlider(MovementCard, "Jump Power", 50, 200, 50, function(val)
     CustomJumpPower = val
 end)
-CreateSlider(PlayerPage, "Walk Speed", 16, 120, 16, function(val)
+CreateSlider(MovementCard, "Walk Speed", 16, 120, 16, function(val)
     CustomWalkSpeed = val
 end)
 
-CreateSection(PlayerPage, "Defenses")
-CreateToggle(PlayerPage, "Ghost Mode", false, function(state)
+local DefenseCard = CreateCard(PlayerPage, "Defenses", "Stealth and arrest-prevention utilities")
+CreateToggle(DefenseCard, "Ghost Mode", false, function(state)
     GhostModeEnabled = state
-    if not state and LocalPlayer.Character then
-        for _, v in ipairs(LocalPlayer.Character:GetDescendants()) do
-            if (v:IsA("BasePart") or v:IsA("Decal")) and v.Name ~= "HumanoidRootPart" then
-                v.Transparency = 0
-            end
-        end
+    if not state then
+        restoreGhostMode()
     end
 end)
-CreateToggle(PlayerPage, "Anti-Arrest", false, function(state)
+CreateToggle(DefenseCard, "Anti-Arrest", false, function(state)
     AntiArrestEnabled = state
 end)
 
--- SETTINGS
-CreateSection(SettingsPage, "Utility")
-CreateToggle(SettingsPage, "Low Quality Mode", false, function(state)
-    if state then
-        pcall(function()
-            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-            for _, v in ipairs(workspace:GetDescendants()) do
-                if v:IsA("BasePart") then
-                    v.Material = Enum.Material.SmoothPlastic
-                    v.CastShadow = false
-                elseif v:IsA("PostEffect") or v:IsA("Atmosphere") then
-                    v.Enabled = false
-                end
-            end
-        end)
-    end
+-- SETTINGS PAGE
+local UtilityCard = CreateCard(SettingsPage, "Utility & Performance", "Optimize FPS and quick-teleport")
+CreateToggle(UtilityCard, "Low Quality Mode", false, function(state)
+    setLowQuality(state)
 end)
-CreateButton(SettingsPage, "Teleport to Sell Location", function()
+CreateButton(UtilityCard, "Teleport to Sell Location", function()
     safeTP(SELL_CFRAME)
 end)
-CreateButton(SettingsPage, "Rejoin Server", function()
+
+local SessionCard = CreateCard(SettingsPage, "Session Controls", "Rejoin the current server or cleanly unload the hub")
+CreateButton(SessionCard, "Rejoin Server", function()
     TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
 end)
-CreateButton(SettingsPage, "Unload Hub", function()
-    ScreenGui:Destroy()
-end)
+CreateButton(SessionCard, "Unload Hub", function()
+    UnloadHub()
+end, true)
 
 -- Select Default Tab
-SelectTab(FarmTab, FarmPage, "Farming")
+SelectTab(FarmTab)
