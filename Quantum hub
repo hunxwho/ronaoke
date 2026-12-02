@@ -1,9 +1,9 @@
 -- ================================================
 -- ROANOKE HUB - PREMIUM DASHBOARD EDITION (PC & MOBILE)
 -- Features: Native Engine Auto-Drive, Touch Support,
---           Store Robbery, Race Farm, Traffic Noclip,
---           Full Unload Cleanup, Prompt Caching,
---           Language-Independent Game Name Detection
+--           Store Robbery, Race Farm (Drag & 61-Node ATW),
+--           Highway Auto Farm (102 Nodes), Traffic Noclip,
+--           Full Unload Cleanup, Prompt Caching
 -- ================================================
 
 local Players = game:GetService("Players")
@@ -107,78 +107,116 @@ local DRAG_PATH = {
     Vector3.new(91.7, -9.1, -1035.6), Vector3.new(90.9, -9.1, -985.2), Vector3.new(89.6, -9.1, -904.5)
 }
 
+-- ATW RACE PATH (61 Recorded Nodes)
 local ATW_PATH = {
-    Vector3.new(78.7, -9.0, -3230.3), Vector3.new(72.6, -9.0, -3270.1), Vector3.new(66.7, -9.0, -3309.7),
-    Vector3.new(59.7, -9.0, -3356.5), Vector3.new(53.3, -9.0, -3399.2), Vector3.new(46.9, -9.0, -3441.7),
-    Vector3.new(38.9, -9.0, -3493.0), Vector3.new(32.0, -8.9, -3532.5), Vector3.new(20.3, -8.9, -3579.0),
-    Vector3.new(5.9, -8.9, -3621.5), Vector3.new(-11.6, -9.0, -3665.8), Vector3.new(-31.0, -9.0, -3713.2),
-    Vector3.new(-52.8, -9.0, -3765.1), Vector3.new(-76.8, -9.0, -3819.9), Vector3.new(-94.0, -9.0, -3858.6),
-    Vector3.new(-112.4, -9.0, -3896.8), Vector3.new(-130.2, -9.0, -3933.3), Vector3.new(-151.0, -8.9, -3974.0),
-    Vector3.new(-176.4, -9.0, -4010.3), Vector3.new(-202.3, -8.6, -4042.4), Vector3.new(-228.1, -8.9, -4073.6),
-    Vector3.new(-260.1, -8.9, -4112.0), Vector3.new(-299.0, -8.9, -4156.4), Vector3.new(-329.4, -8.9, -4185.7),
-    Vector3.new(-364.1, -9.0, -4217.5), Vector3.new(-401.1, -9.0, -4251.2), Vector3.new(-438.8, -8.5, -4284.3),
-    Vector3.new(-473.4, -8.4, -4314.0), Vector3.new(-507.4, -9.1, -4344.0), Vector3.new(-546.1, -8.8, -4377.7),
-    Vector3.new(-586.9, -9.0, -4411.8), Vector3.new(-629.9, -9.0, -4440.6), Vector3.new(-668.1, -9.0, -4463.6),
-    Vector3.new(-709.4, -9.0, -4485.0), Vector3.new(-753.7, -9.0, -4504.7), Vector3.new(-804.0, -9.0, -4524.5),
-    Vector3.new(-856.3, -9.1, -4542.9), Vector3.new(-915.2, -9.0, -4565.3), Vector3.new(-955.1, -9.0, -4581.2),
-    Vector3.new(-1011.2, -9.0, -4601.4), Vector3.new(-1067.3, -9.0, -4619.6), Vector3.new(-1108.1, -9.0, -4631.9),
-    Vector3.new(-1156.0, -9.0, -4644.7), Vector3.new(-1199.1, -9.0, -4654.6), Vector3.new(-1241.9, -9.0, -4662.8),
-    Vector3.new(-1289.4, -9.0, -4670.2), Vector3.new(-1335.6, -9.0, -4676.2), Vector3.new(-1384.4, -9.0, -4681.7),
-    Vector3.new(-1431.4, -9.0, -4685.3), Vector3.new(-1484.5, -8.9, -4686.5), Vector3.new(-1542.4, -9.0, -4682.7),
-    Vector3.new(-1589.8, -9.0, -4678.3), Vector3.new(-1644.0, -8.5, -4674.3), Vector3.new(-1698.0, -7.5, -4670.9),
-    Vector3.new(-1750.6, -5.5, -4667.3), Vector3.new(-1802.6, -3.3, -4662.3), Vector3.new(-1862.1, -0.2, -4656.4),
-    Vector3.new(-1917.1, 1.6, -4650.4), Vector3.new(-1968.7, 2.9, -4644.7), Vector3.new(-2032.6, 3.6, -4638.2),
-    Vector3.new(-2099.7, 3.4, -4632.6), Vector3.new(-2158.2, 2.3, -4627.8), Vector3.new(-2229.1, 0.0, -4621.8),
-    Vector3.new(-2291.3, -2.1, -4614.9), Vector3.new(-2347.9, -4.1, -4608.1), Vector3.new(-2412.0, -6.4, -4599.6),
-    Vector3.new(-2475.9, -8.4, -4590.0), Vector3.new(-2538.2, -8.8, -4579.9), Vector3.new(-2599.9, -8.7, -4569.3),
-    Vector3.new(-2668.0, -8.8, -4556.9), Vector3.new(-2736.7, -9.1, -4543.6), Vector3.new(-2806.1, -9.0, -4529.8),
-    Vector3.new(-2867.6, -9.0, -4517.6), Vector3.new(-2931.7, -9.0, -4504.8), Vector3.new(-2987.1, -9.0, -4493.7),
-    Vector3.new(-3050.7, -9.0, -4481.1), Vector3.new(-3116.7, -9.0, -4467.9), Vector3.new(-3175.3, -9.0, -4456.3),
-    Vector3.new(-3229.9, -9.0, -4445.5), Vector3.new(-3283.8, -9.0, -4434.0), Vector3.new(-3337.7, -9.0, -4421.4),
-    Vector3.new(-3388.9, -9.0, -4408.7), Vector3.new(-3440.2, -9.0, -4395.2), Vector3.new(-3490.8, -9.0, -4380.7),
-    Vector3.new(-3544.6, -9.0, -4364.6), Vector3.new(-3595.8, -9.0, -4348.3), Vector3.new(-3648.0, -9.0, -4330.6),
-    Vector3.new(-3699.5, -9.0, -4312.4), Vector3.new(-3746.4, -9.0, -4294.7), Vector3.new(-3792.6, -9.0, -4276.4),
-    Vector3.new(-3840.6, -9.0, -4256.2), Vector3.new(-3888.1, -9.0, -4235.7), Vector3.new(-3936.8, -9.0, -4214.3),
-    Vector3.new(-3986.5, -9.0, -4191.7), Vector3.new(-4034.0, -9.0, -4169.6), Vector3.new(-4084.4, -9.0, -4145.1),
-    Vector3.new(-4132.4, -9.0, -4120.8), Vector3.new(-4179.8, -9.1, -4096.2), Vector3.new(-4233.9, -9.0, -4069.4),
-    Vector3.new(-4282.1, -9.0, -4045.7), Vector3.new(-4332.7, -9.0, -4020.7), Vector3.new(-4384.1, -9.0, -3993.7),
-    Vector3.new(-4441.9, -9.1, -3961.2), Vector3.new(-4492.5, -9.0, -3931.7), Vector3.new(-4541.6, -9.1, -3902.7),
-    Vector3.new(-4595.1, -9.0, -3871.3), Vector3.new(-4643.1, -9.0, -3842.4), Vector3.new(-4692.6, -9.0, -3811.1),
-    Vector3.new(-4743.2, -9.0, -3778.6), Vector3.new(-4793.3, -9.0, -3744.7), Vector3.new(-4844.7, -9.0, -3708.5),
-    Vector3.new(-4891.5, -9.0, -3674.7), Vector3.new(-4936.5, -9.0, -3641.3), Vector3.new(-4978.6, -9.0, -3608.8),
-    Vector3.new(-5020.5, -9.0, -3575.4), Vector3.new(-5062.6, -9.0, -3541.5), Vector3.new(-5105.0, -9.0, -3507.3),
-    Vector3.new(-5144.9, -9.0, -3475.0), Vector3.new(-5188.1, -9.0, -3439.4), Vector3.new(-5231.1, -9.0, -3404.0),
-    Vector3.new(-5275.4, -9.0, -3367.5), Vector3.new(-5317.2, -9.0, -3333.5), Vector3.new(-5362.9, -9.0, -3296.6),
-    Vector3.new(-5409.0, -9.0, -3259.1), Vector3.new(-5452.6, -9.0, -3222.7), Vector3.new(-5498.2, -9.0, -3184.1),
-    Vector3.new(-5551.4, -9.0, -3137.9), Vector3.new(-5594.7, -9.0, -3098.1), Vector3.new(-5637.6, -9.0, -3057.0),
-    Vector3.new(-5683.0, -9.0, -3012.5), Vector3.new(-5724.9, -9.0, -2970.3), Vector3.new(-5767.6, -9.0, -2926.4),
-    Vector3.new(-5808.9, -9.0, -2883.6), Vector3.new(-5852.5, -9.0, -2837.3), Vector3.new(-5896.8, -9.0, -2789.1),
-    Vector3.new(-5939.7, -9.0, -2742.1), Vector3.new(-5983.7, -9.0, -2693.6), Vector3.new(-6027.0, -9.0, -2645.3),
-    Vector3.new(-6071.0, -9.0, -2595.4), Vector3.new(-6112.3, -9.0, -2547.3), Vector3.new(-6154.1, -9.0, -2497.4),
-    Vector3.new(-6199.9, -9.0, -2441.7), Vector3.new(-6242.4, -9.0, -2389.1), Vector3.new(-6286.4, -9.0, -2334.5),
-    Vector3.new(-6329.8, -9.0, -2280.5), Vector3.new(-6371.0, -9.0, -2229.3), Vector3.new(-6409.9, -9.0, -2180.5),
-    Vector3.new(-6451.2, -9.0, -2128.4), Vector3.new(-6490.2, -9.0, -2079.4), Vector3.new(-6528.1, -8.9, -2030.7),
-    Vector3.new(-6563.4, -9.0, -1981.8), Vector3.new(-6591.5, -9.0, -1941.8), Vector3.new(-6630.1, -9.0, -1884.6),
-    Vector3.new(-6658.1, -8.9, -1839.9), Vector3.new(-6676.9, -8.8, -1801.6), Vector3.new(-6692.6, -9.0, -1742.9),
-    Vector3.new(-6703.0, -9.0, -1696.5), Vector3.new(-6724.9, -9.1, -1656.9), Vector3.new(-6757.3, -9.0, -1624.2),
-    Vector3.new(-6787.6, -8.9, -1589.6), Vector3.new(-6814.8, -9.0, -1548.9), Vector3.new(-6850.2, -9.1, -1501.3),
-    Vector3.new(-6889.0, -9.0, -1459.0), Vector3.new(-6925.2, -8.9, -1416.7), Vector3.new(-6951.2, -8.8, -1369.9),
-    Vector3.new(-6957.3, -9.0, -1327.3), Vector3.new(-6952.2, -9.0, -1284.7), Vector3.new(-6941.1, -9.0, -1234.2),
-    Vector3.new(-6921.7, -9.0, -1186.0), Vector3.new(-6895.7, -8.9, -1144.9), Vector3.new(-6858.6, -9.0, -1117.6),
-    Vector3.new(-6825.1, -9.1, -1089.9), Vector3.new(-6799.3, -9.0, -1054.8), Vector3.new(-6775.2, -9.0, -1021.0)
+    Vector3.new(79.84, -7.96, -3232.87), Vector3.new(77.69, -7.94, -3253.05),
+    Vector3.new(73.38, -7.92, -3307.08), Vector3.new(65.00, -7.93, -3377.33),
+    Vector3.new(47.26, -7.93, -3458.11), Vector3.new(16.36, -7.89, -3549.01),
+    Vector3.new(-19.31, -7.88, -3650.69), Vector3.new(-53.16, -7.87, -3745.35),
+    Vector3.new(-90.41, -7.89, -3835.43), Vector3.new(-148.90, -7.94, -3928.79),
+    Vector3.new(-225.93, -7.94, -4041.73), Vector3.new(-309.16, -7.92, -4146.06),
+    Vector3.new(-384.58, -7.96, -4221.87), Vector3.new(-449.29, -7.56, -4277.03),
+    Vector3.new(-504.12, -5.19, -4315.73), Vector3.new(-565.33, -7.70, -4356.12),
+    Vector3.new(-614.75, -7.92, -4410.69), Vector3.new(-687.40, -7.92, -4457.07),
+    Vector3.new(-761.57, -7.91, -4499.97), Vector3.new(-862.03, -7.94, -4546.02),
+    Vector3.new(-976.35, -7.95, -4586.62), Vector3.new(-1102.49, -7.94, -4617.66),
+    Vector3.new(-1251.67, -7.91, -4643.36), Vector3.new(-1374.89, -7.93, -4652.79),
+    Vector3.new(-1530.63, -7.96, -4654.49), Vector3.new(-1692.15, -6.47, -4644.41),
+    Vector3.new(-1859.85, 0.95, -4633.25), Vector3.new(-2016.26, 4.69, -4619.84),
+    Vector3.new(-2187.09, 2.66, -4601.64), Vector3.new(-2375.63, -4.05, -4577.70),
+    Vector3.new(-2562.81, -7.65, -4546.53), Vector3.new(-2758.86, -7.93, -4509.36),
+    Vector3.new(-2958.82, -7.93, -4471.79), Vector3.new(-3162.88, -7.94, -4430.71),
+    Vector3.new(-3368.43, -7.93, -4377.90), Vector3.new(-3574.13, -7.93, -4318.28),
+    Vector3.new(-3783.93, -7.93, -4244.67), Vector3.new(-3987.54, -7.96, -4158.77),
+    Vector3.new(-4191.26, -7.95, -4061.21), Vector3.new(-4393.34, -7.95, -3952.45),
+    Vector3.new(-4590.72, -7.94, -3836.10), Vector3.new(-4785.78, -7.93, -3705.20),
+    Vector3.new(-4972.91, -7.94, -3566.13), Vector3.new(-5158.99, -7.91, -3417.63),
+    Vector3.new(-5343.15, -7.93, -3268.55), Vector3.new(-5513.69, -7.91, -3122.21),
+    Vector3.new(-5663.47, -7.93, -2962.21), Vector3.new(-5831.36, -7.92, -2825.91),
+    Vector3.new(-5957.90, -7.91, -2672.26), Vector3.new(-6083.31, -7.93, -2518.94),
+    Vector3.new(-6212.10, -7.93, -2362.05), Vector3.new(-6344.52, -7.93, -2199.81),
+    Vector3.new(-6477.95, -7.96, -2034.08), Vector3.new(-6608.10, -7.93, -1857.78),
+    Vector3.new(-6729.65, -7.89, -1686.52), Vector3.new(-6828.03, -7.92, -1556.63),
+    Vector3.new(-6922.52, -7.95, -1429.22), Vector3.new(-6939.38, -7.99, -1289.10),
+    Vector3.new(-6901.39, -7.94, -1149.59), Vector3.new(-6798.96, -7.91, -1053.22),
+    Vector3.new(-6712.68, -7.93, -953.81)
 }
+
+-- RECORDED HIGHWAY AUTO FARM PATH (102 Nodes)
+local HIGHWAY_FARM_PATH = {
+    Vector3.new(-11046.03, 409.88, -10262.93), Vector3.new(-11019.94, 409.90, -10262.87),
+    Vector3.new(-10912.01, 409.87, -10255.47), Vector3.new(-10705.71, 409.88, -10260.26),
+    Vector3.new(-10386.49, 409.90, -10256.49), Vector3.new(-10003.39, 409.89, -10232.97),
+    Vector3.new(-9604.27, 409.90, -10225.63), Vector3.new(-9205.74, 409.90, -10204.66),
+    Vector3.new(-8807.46, 409.90, -10175.27), Vector3.new(-8410.55, 409.90, -10152.44),
+    Vector3.new(-8031.44, 409.90, -10114.91), Vector3.new(-7651.32, 409.90, -10071.05),
+    Vector3.new(-7257.41, 409.90, -10031.49), Vector3.new(-6866.57, 409.89, -9981.09),
+    Vector3.new(-6467.80, 409.90, -9925.87), Vector3.new(-6075.51, 409.91, -9872.47),
+    Vector3.new(-5685.64, 409.90, -9803.82), Vector3.new(-5300.63, 409.90, -9735.70),
+    Vector3.new(-4913.72, 409.91, -9651.59), Vector3.new(-4523.58, 409.90, -9566.37),
+    Vector3.new(-4138.95, 409.90, -9487.98), Vector3.new(-3749.47, 409.91, -9400.14),
+    Vector3.new(-3375.72, 409.90, -9304.08), Vector3.new(-2988.04, 409.90, -9202.27),
+    Vector3.new(-2605.31, 409.89, -9095.18), Vector3.new(-2225.24, 409.90, -8989.74),
+    Vector3.new(-1840.80, 409.90, -8882.22), Vector3.new(-1458.19, 409.91, -8768.09),
+    Vector3.new(-1077.33, 409.90, -8659.74), Vector3.new(-691.28, 409.90, -8557.92),
+    Vector3.new(-310.56, 409.90, -8455.18), Vector3.new(73.54, 409.90, -8346.01),
+    Vector3.new(453.80, 409.91, -8235.72), Vector3.new(837.43, 409.90, -8119.84),
+    Vector3.new(1216.11, 409.90, -8004.50), Vector3.new(1596.35, 409.90, -7894.54),
+    Vector3.new(1983.85, 409.90, -7791.69), Vector3.new(2365.88, 409.90, -7688.00),
+    Vector3.new(2754.82, 409.91, -7583.94), Vector3.new(3132.31, 409.90, -7476.13),
+    Vector3.new(3514.93, 409.90, -7368.20), Vector3.new(3898.39, 409.90, -7263.11),
+    Vector3.new(4270.83, 409.91, -7162.01), Vector3.new(4655.21, 409.91, -7054.24),
+    Vector3.new(5037.94, 409.90, -6946.70), Vector3.new(5419.59, 409.90, -6841.59),
+    Vector3.new(5799.49, 409.91, -6736.42), Vector3.new(6185.90, 409.91, -6629.90),
+    Vector3.new(6571.80, 409.90, -6521.46), Vector3.new(6950.24, 409.90, -6416.97),
+    Vector3.new(7335.64, 409.90, -6306.75), Vector3.new(7716.18, 409.91, -6197.48),
+    Vector3.new(8093.07, 409.91, -6087.42), Vector3.new(8484.15, 409.90, -5985.51),
+    Vector3.new(8866.52, 409.90, -5882.89), Vector3.new(9252.95, 409.90, -5776.08),
+    Vector3.new(9631.92, 409.90, -5667.50), Vector3.new(10015.64, 409.89, -5557.22),
+    Vector3.new(10398.12, 409.90, -5448.59), Vector3.new(10782.89, 409.91, -5342.06),
+    Vector3.new(11165.44, 409.90, -5240.04), Vector3.new(11548.04, 409.90, -5138.14),
+    Vector3.new(11934.24, 409.90, -5030.76), Vector3.new(12316.98, 409.91, -4923.32),
+    Vector3.new(12698.79, 409.90, -4812.63), Vector3.new(13077.62, 409.90, -4703.74),
+    Vector3.new(13464.56, 409.91, -4599.05), Vector3.new(13847.21, 409.91, -4497.19),
+    Vector3.new(14225.53, 409.91, -4386.05), Vector3.new(14612.43, 409.91, -4275.04),
+    Vector3.new(14995.67, 409.90, -4168.85), Vector3.new(15375.97, 409.91, -4064.51),
+    Vector3.new(15766.21, 409.91, -3959.07), Vector3.new(16145.36, 409.91, -3856.87),
+    Vector3.new(16529.36, 409.90, -3753.77), Vector3.new(16909.76, 409.90, -3643.95),
+    Vector3.new(17294.29, 409.91, -3536.61), Vector3.new(17677.23, 409.89, -3429.72),
+    Vector3.new(18062.39, 409.91, -3324.81), Vector3.new(18440.17, 409.91, -3212.35),
+    Vector3.new(18822.90, 409.91, -3105.40), Vector3.new(19209.57, 409.91, -2999.42),
+    Vector3.new(19589.01, 409.90, -2892.67), Vector3.new(19972.13, 409.91, -2786.49),
+    Vector3.new(20357.07, 409.91, -2680.72), Vector3.new(20741.37, 409.91, -2572.64),
+    Vector3.new(21123.81, 409.90, -2464.00), Vector3.new(21504.79, 409.84, -2356.45),
+    Vector3.new(21886.34, 409.84, -2250.85), Vector3.new(22270.82, 409.84, -2143.66),
+    Vector3.new(22653.57, 409.90, -2036.26), Vector3.new(23034.68, 409.91, -1929.07),
+    Vector3.new(23420.81, 411.13, -1821.82), Vector3.new(23802.11, 418.04, -1714.27),
+    Vector3.new(24071.35, 422.93, -1637.26), Vector3.new(24444.92, 430.07, -1533.83),
+    Vector3.new(24818.05, 443.71, -1438.33), Vector3.new(25201.95, 457.57, -1337.92),
+    Vector3.new(25574.95, 469.31, -1229.48), Vector3.new(25929.43, 475.77, -1128.98),
+    Vector3.new(26243.06, 481.46, -1046.50), Vector3.new(26534.25, 486.67, -970.51)
+}
+
+local HIGHWAY_START_CFRAME = CFrame.lookAt(
+    HIGHWAY_FARM_PATH[1] + Vector3.new(0, 3, 0),
+    HIGHWAY_FARM_PATH[2] + Vector3.new(0, 3, 0)
+)
 
 -- RACES CONFIGURATION
 local RACES = {
     Drag = {
         Path = DRAG_PATH,
         StartCFrame = CFrame.lookAt(DRAG_PATH[1] + Vector3.new(0, 2.5, 0), DRAG_PATH[2] + Vector3.new(0, 2.5, 0)),
-        QueuePos = {X = 596, Y = 449}
+        QueuePos = {X = 596, Y = 449},
+        NodeRadius = 65,
+        MaxTicks = 600
     },
     ATW = {
         Path = ATW_PATH,
         StartCFrame = CFrame.lookAt(Vector3.new(81, -5.5, -3238), ATW_PATH[1] + Vector3.new(0, 2.5, 0)),
-        QueuePos = {X = 684, Y = 429}
+        QueuePos = {X = 684, Y = 429},
+        NodeRadius = 75,
+        MaxTicks = 1500
     }
 }
 
@@ -186,6 +224,8 @@ local RACES = {
 local AutoFarmEnabled = false
 local AntiArrestEnabled = false
 local AutoDragRaceEnabled = false
+local HighwayFarmEnabled = false
+local HighwayAutoNoclipOnFarm = true
 local GhostModeEnabled = false
 local HighwayNoclipEnabled = false
 local LowQualityEnabled = false
@@ -194,6 +234,7 @@ local LowQualityEnabled = false
 local CarModsEnabled = false
 local ModMaxSpeed = 160
 local ModAcceleration = 8
+local HighwayCruiseSpeed = 240
 
 -- Player State
 local InfJumpEnabled = false
@@ -203,6 +244,7 @@ local CustomJumpPower = 50
 local SelectedRaceType = "Drag"
 local ActiveRacePath = nil
 local isAutoRacing = false
+local isHighwayFarming = false
 local CurrentRaceNode = 1
 local CurrentStatus = "Idle"
 local LocationCooldowns = {}
@@ -274,7 +316,9 @@ local function safeTP(targetCFrame)
             vehicle:PivotTo(targetCFrame)
             stopMovement(vehicle.PrimaryPart)
         else
+            stopMovement(hum.SeatPart)
             hum.SeatPart.CFrame = targetCFrame
+            stopMovement(hum.SeatPart)
         end
     else
         local root = char:FindFirstChild("HumanoidRootPart")
@@ -358,14 +402,13 @@ local function triggerPrompt(prompt)
         prompt.MaxActivationDistance = 50
     end)
 
-    local root = getRoot()
-
     if holdTime > 0.5 then
         pcall(function() prompt:InputHoldBegin() end)
 
         local startTime = os.clock()
         while not IsUnloaded and (os.clock() - startTime) < (holdTime + 0.35) do
-            if root and prompt.Parent then
+            local root = getRoot()
+            if root and prompt.Parent and prompt.Parent:IsA("BasePart") then
                 root.CFrame = CFrame.new(prompt.Parent.Position + Vector3.new(0, 1.8, 0))
                 stopMovement(root)
             end
@@ -415,9 +458,14 @@ local function pickupMoney(radius)
     local emptyCount = 0
     local foundAnyCash = false
 
-    if root.Name == "HumanoidRootPart" then root.Anchored = true end
-
     while not IsUnloaded and AutoFarmEnabled and (os.clock() - startTime) < 7.5 do
+        root = getRoot()
+        if not root then break end
+
+        if root.Name == "HumanoidRootPart" then
+            root.Anchored = true
+        end
+
         local cashBags = {}
         for obj in pairs(PromptCache) do
             if obj.Parent and obj.Enabled and obj.HoldDuration <= 1.2 then
@@ -443,7 +491,9 @@ local function pickupMoney(radius)
             foundAnyCash = true
             emptyCount = 0
             for _, bag in ipairs(cashBags) do
-                if IsUnloaded or not AutoFarmEnabled or not bag.Prompt.Enabled then continue end
+                if IsUnloaded or not AutoFarmEnabled or not bag.Prompt.Enabled or not bag.Part.Parent then continue end
+                root = getRoot()
+                if not root then break end
                 root.CFrame = CFrame.new(bag.Part.Position + Vector3.new(0, 2.2, 0))
                 stopMovement(root)
                 task.wait(0.12)
@@ -457,7 +507,10 @@ local function pickupMoney(radius)
         end
     end
 
-    if root and root.Name == "HumanoidRootPart" then root.Anchored = false end
+    local finalRoot = getRoot()
+    if finalRoot and finalRoot.Name == "HumanoidRootPart" then
+        finalRoot.Anchored = false
+    end
     return foundAnyCash
 end
 
@@ -485,9 +538,11 @@ task.spawn(function()
     end
 
     trackConn(RunService.Stepped:Connect(function()
-        if IsUnloaded or not HighwayNoclipEnabled then return end
+        if IsUnloaded then return end
+        local noclipActive = HighwayNoclipEnabled or (HighwayFarmEnabled and HighwayAutoNoclipOnFarm)
+        if not noclipActive then return end
 
-        if not trafficRender then
+        if not trafficRender or not trafficRender.Parent then
             trafficRender = workspace:FindFirstChild("TrafficRender")
             return
         end
@@ -500,7 +555,7 @@ task.spawn(function()
 
         if currentHitbox and currentHitbox.Parent then
             for _, part in ipairs(hitboxParts) do
-                if part.CanCollide then
+                if part and part.Parent and part.CanCollide then
                     part.CanCollide = false
                 end
             end
@@ -511,24 +566,29 @@ task.spawn(function()
     end))
 end)
 
--- ====================== INFINITE JUMP ======================
+-- ====================== INFINITE JUMP & JUMP POWER ======================
 trackConn(UIS.JumpRequest:Connect(function()
     if IsUnloaded then return end
-    if not InfJumpEnabled and CustomJumpPower <= 50 then return end
 
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     local hum = char and char:FindFirstChild("Humanoid")
+    if not (root and hum) or hum.SeatPart then return end
 
-    if root and hum and not hum.SeatPart then
+    if InfJumpEnabled then
         root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, CustomJumpPower, root.AssemblyLinearVelocity.Z)
+    elseif CustomJumpPower > 50 then
+        local state = hum:GetState()
+        if state ~= Enum.HumanoidStateType.Freefall and state ~= Enum.HumanoidStateType.Jumping then
+            root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, CustomJumpPower, root.AssemblyLinearVelocity.Z)
+        end
     end
 end))
 
 -- ====================== UNIVERSAL PHYSICS & VEHICLE ENGINE ======================
 trackConn(RunService.Heartbeat:Connect(function(deltaTime)
     if IsUnloaded then return end
-    if not (isAutoRacing or CarModsEnabled or CustomWalkSpeed > 16) then return end
+    if not (isAutoRacing or isHighwayFarming or CarModsEnabled or CustomWalkSpeed > 16) then return end
 
     local char = LocalPlayer.Character
     if not char then return end
@@ -539,38 +599,53 @@ trackConn(RunService.Heartbeat:Connect(function(deltaTime)
     local isCar = (root.Name ~= "HumanoidRootPart")
     local hum = char:FindFirstChild("Humanoid")
 
-    if isAutoRacing and ActiveRacePath and CurrentRaceNode <= #ActiveRacePath then
+    -- AUTO-DRIVE ENGINE (Used by both Race Farm & Highway Auto Farm)
+    if (isAutoRacing or isHighwayFarming) and ActiveRacePath and CurrentRaceNode <= #ActiveRacePath then
         local targetPos = ActiveRacePath[CurrentRaceNode]
         local targetVec = Vector3.new(targetPos.X, root.Position.Y, targetPos.Z)
-        local lookDir = (targetVec - root.Position).Unit
+        local delta = targetVec - root.Position
 
-        if isCar then
-            pcall(function()
-                if root.Anchored then root.Anchored = false end
-            end)
+        if delta.Magnitude > 0.01 then
+            local lookDir = delta.Unit
 
-            local currentLook = root.CFrame.LookVector
-            local flatLook = Vector3.new(currentLook.X, 0, currentLook.Z).Unit
-            local flatTarget = Vector3.new(lookDir.X, 0, lookDir.Z).Unit
-            local turnSpeed = flatLook:Cross(flatTarget).Y
+            if isCar then
+                pcall(function()
+                    if root.Anchored then root.Anchored = false end
+                end)
 
-            root.AssemblyAngularVelocity = Vector3.new(root.AssemblyAngularVelocity.X, turnSpeed * 16, root.AssemblyAngularVelocity.Z)
+                local currentLook = root.CFrame.LookVector
+                local flatLookVec = Vector3.new(currentLook.X, 0, currentLook.Z)
+                local flatTargetVec = Vector3.new(lookDir.X, 0, lookDir.Z)
 
-            if CarModsEnabled then
-                root.AssemblyLinearVelocity = Vector3.new(lookDir.X * ModMaxSpeed, root.AssemblyLinearVelocity.Y, lookDir.Z * ModMaxSpeed)
-            end
-        else
-            root.CFrame = CFrame.lookAt(root.Position, targetVec)
-            if CarModsEnabled then
-                root.AssemblyLinearVelocity = Vector3.new(lookDir.X * ModMaxSpeed, root.AssemblyLinearVelocity.Y, lookDir.Z * ModMaxSpeed)
+                if flatLookVec.Magnitude > 0.01 and flatTargetVec.Magnitude > 0.01 then
+                    local turnSpeed = flatLookVec.Unit:Cross(flatTargetVec.Unit).Y
+                    root.AssemblyAngularVelocity = Vector3.new(root.AssemblyAngularVelocity.X, turnSpeed * 16, root.AssemblyAngularVelocity.Z)
+                end
+
+                if isHighwayFarming then
+                    local driveSpeed = CarModsEnabled and ModMaxSpeed or HighwayCruiseSpeed
+                    local currentVel = root.AssemblyLinearVelocity
+                    local flatVel = Vector3.new(currentVel.X, 0, currentVel.Z)
+                    local targetVel = Vector3.new(lookDir.X * driveSpeed, 0, lookDir.Z * driveSpeed)
+                    local accelRate = CarModsEnabled and ModAcceleration or 10
+                    local newVel = flatVel:Lerp(targetVel, math.clamp(accelRate * deltaTime, 0, 1))
+                    root.AssemblyLinearVelocity = Vector3.new(newVel.X, currentVel.Y, newVel.Z)
+                elseif CarModsEnabled then
+                    root.AssemblyLinearVelocity = Vector3.new(lookDir.X * ModMaxSpeed, root.AssemblyLinearVelocity.Y, lookDir.Z * ModMaxSpeed)
+                end
             else
-                if hum then hum:MoveTo(targetPos) end
+                root.CFrame = CFrame.lookAt(root.Position, targetVec)
+                if CarModsEnabled then
+                    root.AssemblyLinearVelocity = Vector3.new(lookDir.X * ModMaxSpeed, root.AssemblyLinearVelocity.Y, lookDir.Z * ModMaxSpeed)
+                else
+                    if hum then hum:MoveTo(targetPos) end
+                end
             end
         end
         return
     end
 
-    -- NORMAL DRIVING MODS (Outside of Racing)
+    -- NORMAL DRIVING MODS (Outside of Racing / Highway Farm)
     if isCar and CarModsEnabled then
         local seat = hum and hum.SeatPart
         local throttle = 0
@@ -619,13 +694,119 @@ trackConn(RunService.Heartbeat:Connect(function(deltaTime)
     end
 end))
 
+-- ====================== HIGHWAY AUTO FARM LOOP (102 RECORDED NODES) ======================
+task.spawn(function()
+    while not IsUnloaded do
+        task.wait(0.5)
+        if IsUnloaded then break end
+
+        if HighwayFarmEnabled and not AutoDragRaceEnabled and not AutoFarmEnabled then
+            local char = LocalPlayer.Character
+            local hum = char and char:FindFirstChild("Humanoid")
+            if not (hum and hum.SeatPart) then
+                isHighwayFarming = false
+                ActiveRacePath = nil
+                CurrentStatus = "Enter a car for Highway Farm!"
+                task.wait(1.5)
+                continue
+            end
+
+            CurrentStatus = "Teleporting to Highway Start..."
+            safeTP(HIGHWAY_START_CFRAME)
+            task.wait(0.8)
+
+            if IsUnloaded or not HighwayFarmEnabled then continue end
+
+            ActiveRacePath = HIGHWAY_FARM_PATH
+            CurrentRaceNode = 2
+            isHighwayFarming = true
+
+            local sChar = LocalPlayer.Character
+            local seat = sChar and sChar:FindFirstChild("Humanoid") and sChar.Humanoid.SeatPart
+            if seat and seat:IsA("VehicleSeat") then
+                seat.ThrottleFloat = 1
+            end
+            pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end)
+
+            local stallTicks = 0
+            local lastPos = nil
+
+            while not IsUnloaded and HighwayFarmEnabled and not AutoDragRaceEnabled and not AutoFarmEnabled and CurrentRaceNode <= #HIGHWAY_FARM_PATH do
+                local raceRoot = getRoot()
+                local rChar = LocalPlayer.Character
+                local rSeat = rChar and rChar:FindFirstChild("Humanoid") and rChar.Humanoid.SeatPart
+
+                if not raceRoot or not rSeat then
+                    break
+                end
+
+                if rSeat:IsA("VehicleSeat") then
+                    rSeat.ThrottleFloat = 1
+                end
+                pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end)
+
+                CurrentStatus = string.format("Highway Run (%d/%d)", CurrentRaceNode, #HIGHWAY_FARM_PATH)
+
+                local targetPos = HIGHWAY_FARM_PATH[CurrentRaceNode]
+                local flatRoot = Vector3.new(raceRoot.Position.X, 0, raceRoot.Position.Z)
+                local flatTarget = Vector3.new(targetPos.X, 0, targetPos.Z)
+
+                if (flatRoot - flatTarget).Magnitude < 75 then
+                    CurrentRaceNode = CurrentRaceNode + 1
+                end
+
+                if lastPos and (raceRoot.Position - lastPos).Magnitude < 1.5 then
+                    stallTicks = stallTicks + 1
+                    if stallTicks >= 25 then
+                        local recoverNode = math.min(CurrentRaceNode, #HIGHWAY_FARM_PATH)
+                        local nextNode = math.min(recoverNode + 1, #HIGHWAY_FARM_PATH)
+                        safeTP(CFrame.lookAt(
+                            HIGHWAY_FARM_PATH[recoverNode] + Vector3.new(0, 3, 0),
+                            HIGHWAY_FARM_PATH[nextNode] + Vector3.new(0, 3, 0)
+                        ))
+                        stallTicks = 0
+                    end
+                else
+                    stallTicks = 0
+                end
+                lastPos = raceRoot.Position
+
+                task.wait(0.06)
+            end
+
+            isHighwayFarming = false
+            ActiveRacePath = nil
+            pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game) end)
+
+            local fChar = LocalPlayer.Character
+            local fSeat = fChar and fChar:FindFirstChild("Humanoid") and fChar.Humanoid.SeatPart
+            if fSeat and fSeat:IsA("VehicleSeat") then
+                fSeat.ThrottleFloat = 0
+            end
+
+            if HighwayFarmEnabled then
+                CurrentStatus = "Looping Highway Run..."
+                local endRoot = getRoot()
+                if endRoot then stopMovement(endRoot) end
+                task.wait(0.6)
+            end
+        else
+            if isHighwayFarming then
+                isHighwayFarming = false
+                ActiveRacePath = nil
+                pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game) end)
+            end
+        end
+    end
+end)
+
 -- ====================== AUTO RACE LOOP ======================
 task.spawn(function()
     while not IsUnloaded do
         task.wait(1)
         if IsUnloaded then break end
 
-        if AutoDragRaceEnabled then
+        if AutoDragRaceEnabled and not AutoFarmEnabled and not HighwayFarmEnabled then
             local char = LocalPlayer.Character
             local hum = char and char:FindFirstChild("Humanoid")
             if not (hum and hum.SeatPart) then
@@ -640,6 +821,8 @@ task.spawn(function()
             CurrentStatus = "Teleporting to " .. SelectedRaceType .. "..."
             safeTP(ActiveRaceData.StartCFrame)
             task.wait(1.5)
+
+            if IsUnloaded or not AutoDragRaceEnabled then continue end
 
             CurrentStatus = "Queueing for " .. SelectedRaceType .. "..."
 
@@ -678,25 +861,32 @@ task.spawn(function()
             pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end)
 
             local timeout = 0
-            while not IsUnloaded and AutoDragRaceEnabled and CurrentRaceNode <= #ActiveRacePath and timeout < 350 do
+            local maxTicks = ActiveRaceData.MaxTicks or 1200
+            local nodeRadius = ActiveRaceData.NodeRadius or 65
+
+            while not IsUnloaded and AutoDragRaceEnabled and CurrentRaceNode <= #ActiveRacePath and timeout < maxTicks do
                 local raceRoot = getRoot()
-                if raceRoot then
-                    local rChar = LocalPlayer.Character
-                    local rSeat = rChar and rChar:FindFirstChild("Humanoid") and rChar.Humanoid.SeatPart
-                    if rSeat and rSeat:IsA("VehicleSeat") then
-                        rSeat.ThrottleFloat = 1
-                    end
+                local rChar = LocalPlayer.Character
+                local rSeat = rChar and rChar:FindFirstChild("Humanoid") and rChar.Humanoid.SeatPart
 
-                    pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end)
-
-                    local targetPos = ActiveRacePath[CurrentRaceNode]
-                    local flatRoot = Vector3.new(raceRoot.Position.X, 0, raceRoot.Position.Z)
-                    local flatTarget = Vector3.new(targetPos.X, 0, targetPos.Z)
-
-                    if (flatRoot - flatTarget).Magnitude < 65 then
-                        CurrentRaceNode = CurrentRaceNode + 1
-                    end
+                if not raceRoot or not rSeat then
+                    break
                 end
+
+                if rSeat:IsA("VehicleSeat") then
+                    rSeat.ThrottleFloat = 1
+                end
+
+                pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game) end)
+
+                local targetPos = ActiveRacePath[CurrentRaceNode]
+                local flatRoot = Vector3.new(raceRoot.Position.X, 0, raceRoot.Position.Z)
+                local flatTarget = Vector3.new(targetPos.X, 0, targetPos.Z)
+
+                if (flatRoot - flatTarget).Magnitude < nodeRadius then
+                    CurrentRaceNode = CurrentRaceNode + 1
+                end
+
                 timeout = timeout + 1
                 task.wait(0.08)
             end
@@ -723,11 +913,13 @@ task.spawn(function()
             CurrentStatus = "Cooling down..."
             task.wait(2.5)
         else
-            if CurrentStatus:match("Race") or CurrentStatus:match("Queueing") or CurrentStatus:match("Waiting") or CurrentStatus:match("Sync") or CurrentStatus:match("starting in:") then
-                CurrentStatus = "Idle"
+            if isAutoRacing then
                 isAutoRacing = false
                 ActiveRacePath = nil
                 pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game) end)
+            end
+            if not AutoFarmEnabled and not HighwayFarmEnabled and CurrentStatus ~= "Idle" then
+                CurrentStatus = "Idle"
             end
         end
     end
@@ -740,19 +932,26 @@ task.spawn(function()
         task.wait(1)
         if IsUnloaded then break end
 
-        if AutoFarmEnabled and not AutoDragRaceEnabled then
+        if AutoFarmEnabled and not AutoDragRaceEnabled and not HighwayFarmEnabled then
+            local char = LocalPlayer.Character
+            local hum = char and char:FindFirstChild("Humanoid")
+            if hum and hum.SeatPart then
+                hum.Sit = false
+                task.wait(0.3)
+            end
+
             local root = getRoot()
             if not root then continue end
 
             for _, loc in ipairs(RobLocations) do
-                if IsUnloaded or not AutoFarmEnabled or AutoDragRaceEnabled then break end
+                if IsUnloaded or not AutoFarmEnabled or AutoDragRaceEnabled or HighwayFarmEnabled then break end
                 if LocationCooldowns[loc.Name] and os.time() < LocationCooldowns[loc.Name] then continue end
 
                 local robberySuccess = false
                 local retryAttempts = 0
 
                 while not IsUnloaded and not robberySuccess and retryAttempts < 3 do
-                    if not AutoFarmEnabled or AutoDragRaceEnabled then break end
+                    if not AutoFarmEnabled or AutoDragRaceEnabled or HighwayFarmEnabled then break end
                     root = getRoot()
                     if not root then break end
 
@@ -761,9 +960,12 @@ task.spawn(function()
                     root.CFrame = loc.CFrame
                     task.wait(1.5)
 
+                    root = getRoot()
+                    if not root then break end
+
                     local targetPrompt = nil
                     for obj in pairs(PromptCache) do
-                        if obj.Parent and obj.Enabled and (obj.Parent.Position - root.Position).Magnitude <= 35 then
+                        if obj.Parent and obj.Parent:IsA("BasePart") and obj.Enabled and (obj.Parent.Position - root.Position).Magnitude <= 35 then
                             if obj.HoldDuration > 1.5 or obj.ActionText:lower():find("rob") then
                                 targetPrompt = obj
                                 break
@@ -792,25 +994,33 @@ task.spawn(function()
                         robberySuccess = true
                         LocationCooldowns[loc.Name] = os.time() + 300
 
-                        if not IsUnloaded and AutoFarmEnabled and not AutoDragRaceEnabled then
+                        if not IsUnloaded and AutoFarmEnabled and not AutoDragRaceEnabled and not HighwayFarmEnabled then
                             CurrentStatus = "Selling items..."
-                            stopMovement(root)
-                            root.CFrame = SELL_CFRAME * CFrame.new(0, 25, 0)
-                            task.wait(1.2)
-                            root.CFrame = SELL_CFRAME
-                            task.wait(4.5)
+                            root = getRoot()
+                            if root then
+                                stopMovement(root)
+                                root.CFrame = SELL_CFRAME * CFrame.new(0, 25, 0)
+                                task.wait(1.2)
+                                root = getRoot()
+                                if root then
+                                    root.CFrame = SELL_CFRAME
+                                end
+                                task.wait(4.5)
+                            end
                         end
 
                         successfulRobs = successfulRobs + 1
                         if successfulRobs >= 2 then
+                            root = getRoot()
                             if root then
                                 root.CFrame = CFrame.new(math.random(-4000, 4000), 9500, math.random(-4000, 4000))
                                 if root.Name == "HumanoidRootPart" then root.Anchored = true end
                                 for cd = 80, 1, -1 do
-                                    if IsUnloaded or not AutoFarmEnabled or AutoDragRaceEnabled then break end
+                                    if IsUnloaded or not AutoFarmEnabled or AutoDragRaceEnabled or HighwayFarmEnabled then break end
                                     CurrentStatus = "Hiding: " .. cd .. "s"
                                     task.wait(1)
                                 end
+                                root = getRoot()
                                 if root and root.Name == "HumanoidRootPart" then root.Anchored = false end
                             end
                             successfulRobs = 0
@@ -826,7 +1036,7 @@ task.spawn(function()
                 end
             end
         else
-            if CurrentStatus ~= "Idle" and not AutoDragRaceEnabled then
+            if CurrentStatus ~= "Idle" and not AutoDragRaceEnabled and not HighwayFarmEnabled then
                 CurrentStatus = "Idle"
                 successfulRobs = 0
                 local root = getRoot()
@@ -927,18 +1137,24 @@ local function MakeDraggable(guiItem, dragHandle)
     local dragging, dragInput, dragStart, startPos
 
     dragHandle.InputBegan:Connect(function(input)
+        if IsUnloaded then return end
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = input.Position
             startPos = guiItem.Position
 
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            local endConn
+            endConn = input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if endConn then endConn:Disconnect() end
+                end
             end)
         end
     end)
 
     dragHandle.InputChanged:Connect(function(input)
+        if IsUnloaded then return end
         if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
             dragInput = input
         end
@@ -980,7 +1196,7 @@ Shadow.ZIndex = 0
 Shadow.Parent = MainFrame
 ApplyCorner(Shadow, 18)
 
--- Clipped Inner Shell (for clean corners & subtle ambient glow)
+-- Clipped Inner Shell
 local Shell = Instance.new("Frame")
 Shell.Name = "Shell"
 Shell.Size = UDim2.new(1, 0, 1, 0)
@@ -1146,7 +1362,7 @@ ApplyStroke(SidebarFooter, Theme.Border, 1, 0.4)
 
 local FooterText = Instance.new("TextLabel", SidebarFooter)
 FooterText.Size = UDim2.new(1, 0, 1, 0)
-FooterText.Text = IsMobile and "Mobile Edition • v2.0" or "Desktop Edition • v2.0"
+FooterText.Text = IsMobile and "Mobile Edition • v2.2" or "Desktop Edition • v2.2"
 FooterText.Font = Enum.Font.GothamMedium
 FooterText.TextSize = 10
 FooterText.TextColor3 = Theme.TextMuted
@@ -1177,7 +1393,7 @@ TopbarDivider.BorderSizePixel = 0
 TopbarDivider.ZIndex = 4
 
 local ActiveTitle = Instance.new("TextLabel", Topbar)
-ActiveTitle.Size = UDim2.new(0.5, 0, 0, 22)
+ActiveTitle.Size = UDim2.new(0.45, 0, 0, 22)
 ActiveTitle.Position = UDim2.new(0, 20, 0, 12)
 ActiveTitle.Text = "Farming"
 ActiveTitle.Font = Enum.Font.GothamBold
@@ -1188,7 +1404,7 @@ ActiveTitle.TextXAlignment = Enum.TextXAlignment.Left
 ActiveTitle.ZIndex = 5
 
 local ActiveSubtitle = Instance.new("TextLabel", Topbar)
-ActiveSubtitle.Size = UDim2.new(0.5, 0, 0, 16)
+ActiveSubtitle.Size = UDim2.new(0.45, 0, 0, 16)
 ActiveSubtitle.Position = UDim2.new(0, 20, 0, 34)
 ActiveSubtitle.Text = "Automated store robberies and race grinding"
 ActiveSubtitle.Font = Enum.Font.Gotham
@@ -1196,13 +1412,14 @@ ActiveSubtitle.TextSize = 11
 ActiveSubtitle.TextColor3 = Theme.TextMuted
 ActiveSubtitle.BackgroundTransparency = 1
 ActiveSubtitle.TextXAlignment = Enum.TextXAlignment.Left
+ActiveSubtitle.TextTruncate = Enum.TextTruncate.AtEnd
 ActiveSubtitle.ZIndex = 5
 
--- Top-Right Status Pill (Idle / Active / Running)
+-- Top-Right Status Pill
 local StatusPill = Instance.new("Frame", Topbar)
 StatusPill.Name = "StatusPill"
 StatusPill.AnchorPoint = Vector2.new(1, 0.5)
-StatusPill.Size = UDim2.new(0, 175, 0, 28)
+StatusPill.Size = UDim2.new(0, 220, 0, 28)
 StatusPill.Position = UDim2.new(1, -18, 0.5, 0)
 StatusPill.BackgroundColor3 = Theme.BgCard
 StatusPill.BorderSizePixel = 0
@@ -1237,7 +1454,7 @@ task.spawn(function()
         if StatusLabel and StatusLabel.Parent then
             local rawStatus = tostring(CurrentStatus)
             local anyModActive = CarModsEnabled or HighwayNoclipEnabled or InfJumpEnabled or GhostModeEnabled or AntiArrestEnabled or LowQualityEnabled
-            local isRunningTask = AutoFarmEnabled or AutoDragRaceEnabled or isAutoRacing
+            local isRunningTask = AutoFarmEnabled or AutoDragRaceEnabled or HighwayFarmEnabled or isAutoRacing or isHighwayFarming
 
             if isRunningTask then
                 StatusLabel.Text = (rawStatus ~= "Idle") and ("Running • " .. rawStatus) or "Running"
@@ -1496,8 +1713,9 @@ local function CreateToggle(parent, text, defaultState, callback)
     end)
 
     local state = defaultState
-    Row.MouseButton1Click:Connect(function()
-        state = not state
+    local function setState(newState, skipCallback)
+        if state == newState then return end
+        state = newState
         TweenService:Create(Track, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
             BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff
         }):Play()
@@ -1508,11 +1726,21 @@ local function CreateToggle(parent, text, defaultState, callback)
             TextColor3 = state and Theme.TextPrimary or Theme.TextSecondary
         }):Play()
         TweenService:Create(RowStroke, TweenInfo.new(0.2), {
-            Color = state and Theme.Accent or Theme.Border,
-            Transparency = state and 0.45 or 0.45
+            Color = state and Theme.Accent or Theme.Border
         }):Play()
-        callback(state)
+        if not skipCallback then
+            callback(state)
+        end
+    end
+
+    Row.MouseButton1Click:Connect(function()
+        setState(not state, false)
     end)
+
+    return {
+        SetState = setState,
+        GetState = function() return state end
+    }
 end
 
 local function CreateSlider(parent, text, min, max, default, callback)
@@ -1753,16 +1981,27 @@ local function UnloadHub()
     AutoFarmEnabled = false
     AntiArrestEnabled = false
     AutoDragRaceEnabled = false
+    HighwayFarmEnabled = false
     GhostModeEnabled = false
     HighwayNoclipEnabled = false
     CarModsEnabled = false
     InfJumpEnabled = false
     isAutoRacing = false
+    isHighwayFarming = false
     ActiveRacePath = nil
 
     pcall(function()
         VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game)
     end)
+
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChild("Humanoid")
+    if hum then
+        pcall(function()
+            hum.WalkSpeed = 16
+            hum.JumpPower = 50
+        end)
+    end
 
     local root = getRoot()
     if root and root.Name == "HumanoidRootPart" and root.Anchored then
@@ -1781,6 +2020,7 @@ local function UnloadHub()
     end
     table.clear(Connections)
     table.clear(PromptCache)
+    table.clear(LocationCooldowns)
 
     if ScreenGui and ScreenGui.Parent then
         ScreenGui:Destroy()
@@ -1790,24 +2030,49 @@ end
 -- ====================== BUILD TABS & ORGANIZED CARDS ======================
 local FarmPage, FarmTab = CreateTab("Farming", "◆", "Automated store robberies and race grinding")
 local CarPage, CarTab = CreateTab("Vehicle", "▲", "Custom top speed and acceleration tuning")
-local HighwayPage, HighwayTab = CreateTab("Highway", "≡", "Traffic collision bypass for high-speed runs")
+local HighwayPage, HighwayTab = CreateTab("Highway", "≡", "Automated highway cash runs and traffic noclip")
 local PlayerPage, PlayerTab = CreateTab("Player", "●", "Character movement and anti-arrest defenses")
 local SettingsPage, SettingsTab = CreateTab("Settings", "⚙", "Performance, teleports, and session controls")
 
+local autoRobToggle, autoRaceToggle, highwayFarmToggle
+
 -- FARMING PAGE
 local StoreCard = CreateCard(FarmPage, "Store Farming", "Automatically rob stores, collect cash, and sell loot")
-CreateToggle(StoreCard, "Enable Auto Rob", false, function(state)
+autoRobToggle = CreateToggle(StoreCard, "Enable Auto Rob", false, function(state)
     AutoFarmEnabled = state
-    if not state and not AutoDragRaceEnabled then CurrentStatus = "Idle" end
+    if state then
+        AutoDragRaceEnabled = false
+        HighwayFarmEnabled = false
+        isAutoRacing = false
+        isHighwayFarming = false
+        ActiveRacePath = nil
+        if autoRaceToggle then autoRaceToggle.SetState(false, true) end
+        if highwayFarmToggle then highwayFarmToggle.SetState(false, true) end
+    elseif not AutoDragRaceEnabled and not HighwayFarmEnabled then
+        CurrentStatus = "Idle"
+    end
 end)
 
-local RaceCard = CreateCard(FarmPage, "Race Farming", "Queue and auto-drive drag or highway races")
+local RaceCard = CreateCard(FarmPage, "Race Farming", "Queue and auto-drive drag or ATW highway races")
 CreateDropdown(RaceCard, "Select Track", {"Drag", "ATW"}, "Drag", function(val)
     SelectedRaceType = val
 end)
-CreateToggle(RaceCard, "Enable Auto Race", false, function(state)
+autoRaceToggle = CreateToggle(RaceCard, "Enable Auto Race", false, function(state)
     AutoDragRaceEnabled = state
-    if not state and not AutoFarmEnabled then CurrentStatus = "Idle" end
+    if state then
+        AutoFarmEnabled = false
+        HighwayFarmEnabled = false
+        isHighwayFarming = false
+        if autoRobToggle then autoRobToggle.SetState(false, true) end
+        if highwayFarmToggle then highwayFarmToggle.SetState(false, true) end
+    else
+        isAutoRacing = false
+        ActiveRacePath = nil
+        pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game) end)
+        if not AutoFarmEnabled and not HighwayFarmEnabled then
+            CurrentStatus = "Idle"
+        end
+    end
 end)
 
 -- VEHICLE PAGE
@@ -1823,7 +2088,35 @@ CreateSlider(VehicleCard, "Acceleration", 1, 25, 8, function(val)
 end)
 
 -- HIGHWAY PAGE
-local HighwayCard = CreateCard(HighwayPage, "Traffic Mods", "Phase cleanly through AI traffic hitboxes")
+local HighwayFarmCard = CreateCard(HighwayPage, "Highway Auto Farm", "Automatically drive the 102-node highway route for distance cash")
+highwayFarmToggle = CreateToggle(HighwayFarmCard, "Enable Highway Auto Farm", false, function(state)
+    HighwayFarmEnabled = state
+    if state then
+        AutoFarmEnabled = false
+        AutoDragRaceEnabled = false
+        isAutoRacing = false
+        if autoRobToggle then autoRobToggle.SetState(false, true) end
+        if autoRaceToggle then autoRaceToggle.SetState(false, true) end
+    else
+        isHighwayFarming = false
+        ActiveRacePath = nil
+        pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game) end)
+        if not AutoFarmEnabled and not AutoDragRaceEnabled then
+            CurrentStatus = "Idle"
+        end
+    end
+end)
+CreateSlider(HighwayFarmCard, "Highway Cruise Speed", 100, 350, 240, function(val)
+    HighwayCruiseSpeed = val
+end)
+CreateToggle(HighwayFarmCard, "Auto Traffic Noclip While Farming", true, function(state)
+    HighwayAutoNoclipOnFarm = state
+end)
+CreateButton(HighwayFarmCard, "Teleport to Highway Start", function()
+    safeTP(HIGHWAY_START_CFRAME)
+end)
+
+local HighwayCard = CreateCard(HighwayPage, "Traffic Mods", "Phase cleanly through AI traffic hitboxes anytime")
 CreateToggle(HighwayCard, "Highway Traffic Noclip", false, function(state)
     HighwayNoclipEnabled = state
 end)
