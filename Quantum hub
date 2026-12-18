@@ -1,9 +1,11 @@
 -- ================================================
 -- ROANOKE HUB - PREMIUM DASHBOARD EDITION (PC & MOBILE)
+-- Created & Owned by: Quantum Hub
+-- Official Distributor: HaxScripts (https://key.haxscripts.com/)
 -- Features: Native Engine Auto-Drive, Touch Support,
 --           Store Robbery, Race Farm (Drag & 61-Node ATW),
 --           Highway Auto Farm (102 Nodes), Traffic Noclip,
---           Full Unload Cleanup, Prompt Caching
+--           Credits & Official Loadstrings, Full Unload Cleanup
 -- ================================================
 
 local Players = game:GetService("Players")
@@ -49,6 +51,24 @@ local function trackConn(conn)
         table.insert(Connections, conn)
     end
     return conn
+end
+
+-- ====================== CLIPBOARD UTILITY ======================
+local function copyToClipboard(text)
+    local copied = false
+    pcall(function()
+        if typeof(setclipboard) == "function" then
+            setclipboard(text)
+            copied = true
+        elseif typeof(toclipboard) == "function" then
+            toclipboard(text)
+            copied = true
+        elseif typeof(Clipboard) == "table" and typeof(Clipboard.set) == "function" then
+            Clipboard.set(text)
+            copied = true
+        end
+    end)
+    return copied
 end
 
 -- ====================== GUI PARENT RESOLVER ======================
@@ -219,6 +239,12 @@ local RACES = {
         MaxTicks = 1500
     }
 }
+
+-- OFFICIAL LINKS & LOADSTRINGS (EXACT, UNMODIFIED)
+local OFFICIAL_HAXSCRIPTS_URL = "https://key.haxscripts.com/"
+local OFFICIAL_GITHUB_URL = "https://github.com/hunxwho/QuantumHub"
+local LOADSTRING_HAXSCRIPTS = 'loadstring(game:HttpGet("https://key.haxscripts.com/loader.lua"))()'
+local LOADSTRING_QUANTUMHUB = 'loadstring(game:HttpGet("https://raw.githubusercontent.com/hunxwho/QuantumHub/refs/heads/main/hub"))()'
 
 -- STATE CONTROL
 local AutoFarmEnabled = false
@@ -1090,6 +1116,7 @@ local Theme = {
     BgCard = Color3.fromRGB(20, 24, 34),
     BgControl = Color3.fromRGB(27, 32, 45),
     BgControlHover = Color3.fromRGB(34, 41, 58),
+    BgCode = Color3.fromRGB(12, 15, 22),
     Accent = Color3.fromRGB(59, 130, 246),       -- Electric Blue
     AccentAlt = Color3.fromRGB(139, 92, 246),    -- Royal Purple
     TextPrimary = Color3.fromRGB(241, 245, 249),
@@ -1100,6 +1127,8 @@ local Theme = {
     StatusIdle = Color3.fromRGB(148, 163, 184),
     StatusActive = Color3.fromRGB(34, 197, 94),
     StatusRunning = Color3.fromRGB(59, 130, 246),
+    Warning = Color3.fromRGB(245, 158, 11),
+    WarningBg = Color3.fromRGB(42, 31, 16),
     Danger = Color3.fromRGB(239, 68, 68),
     DangerBg = Color3.fromRGB(45, 22, 28)
 }
@@ -1350,6 +1379,10 @@ local TabLayout = Instance.new("UIListLayout", TabList)
 TabLayout.Padding = UDim.new(0, 6)
 TabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 
+TabLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    TabList.CanvasSize = UDim2.new(0, 0, 0, TabLayout.AbsoluteContentSize.Y + 8)
+end)
+
 -- Sidebar Footer
 local SidebarFooter = Instance.new("Frame", Sidebar)
 SidebarFooter.Size = UDim2.new(1, -20, 0, 28)
@@ -1362,7 +1395,7 @@ ApplyStroke(SidebarFooter, Theme.Border, 1, 0.4)
 
 local FooterText = Instance.new("TextLabel", SidebarFooter)
 FooterText.Size = UDim2.new(1, 0, 1, 0)
-FooterText.Text = IsMobile and "Mobile Edition • v2.2" or "Desktop Edition • v2.2"
+FooterText.Text = IsMobile and "Quantum Hub • Mobile" or "Quantum Hub • Desktop"
 FooterText.Font = Enum.Font.GothamMedium
 FooterText.TextSize = 10
 FooterText.TextColor3 = Theme.TextMuted
@@ -1617,7 +1650,7 @@ local function CreateTab(name, iconText, subtitle)
 end
 
 -- ====================== CARD & CONTROL BUILDERS ======================
-local function CreateCard(page, title, subtitle)
+local function CreateCard(page, title, subtitle, accentBorder)
     local Card = Instance.new("Frame", page)
     Card.Size = UDim2.new(1, 0, 0, 0)
     Card.AutomaticSize = Enum.AutomaticSize.Y
@@ -1625,7 +1658,7 @@ local function CreateCard(page, title, subtitle)
     Card.BorderSizePixel = 0
     Card.ZIndex = 5
     ApplyCorner(Card, 10)
-    ApplyStroke(Card, Theme.Border, 1, 0.25)
+    ApplyStroke(Card, accentBorder or Theme.Border, accentBorder and 1.2 or 1, accentBorder and 0.2 or 0.25)
 
     local CardPad = Instance.new("UIPadding", Card)
     CardPad.PaddingTop = UDim.new(0, 12)
@@ -1971,6 +2004,172 @@ local function CreateButton(parent, text, callback, isDanger)
         TweenService:Create(Btn, TweenInfo.new(0.15), {BackgroundColor3 = baseBg}):Play()
     end)
     Btn.MouseButton1Click:Connect(callback)
+    return Btn
+end
+
+local function CreateNoticeBanner(parent, titleText, bodyText, isDanger)
+    local accentCol = isDanger and Theme.Danger or Theme.Warning
+    local bgCol = isDanger and Theme.DangerBg or Theme.WarningBg
+
+    local Banner = Instance.new("Frame", parent)
+    Banner.Size = UDim2.new(1, 0, 0, 0)
+    Banner.AutomaticSize = Enum.AutomaticSize.Y
+    Banner.BackgroundColor3 = bgCol
+    Banner.BorderSizePixel = 0
+    Banner.ZIndex = 6
+    ApplyCorner(Banner, 8)
+    ApplyStroke(Banner, accentCol, 1, 0.3)
+
+    local Pad = Instance.new("UIPadding", Banner)
+    Pad.PaddingTop = UDim.new(0, 10)
+    Pad.PaddingBottom = UDim.new(0, 10)
+    Pad.PaddingLeft = UDim.new(0, 12)
+    Pad.PaddingRight = UDim.new(0, 12)
+
+    local Layout = Instance.new("UIListLayout", Banner)
+    Layout.Padding = UDim.new(0, 4)
+    Layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local Title = Instance.new("TextLabel", Banner)
+    Title.Size = UDim2.new(1, 0, 0, 16)
+    Title.Text = "⚠  " .. titleText
+    Title.Font = Enum.Font.GothamBold
+    Title.TextSize = 11
+    Title.TextColor3 = accentCol
+    Title.BackgroundTransparency = 1
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.ZIndex = 7
+
+    local Body = Instance.new("TextLabel", Banner)
+    Body.Size = UDim2.new(1, 0, 0, 0)
+    Body.AutomaticSize = Enum.AutomaticSize.Y
+    Body.Text = bodyText
+    Body.Font = Enum.Font.Gotham
+    Body.TextSize = 11
+    Body.TextColor3 = Theme.TextPrimary
+    Body.BackgroundTransparency = 1
+    Body.TextWrapped = true
+    Body.TextXAlignment = Enum.TextXAlignment.Left
+    Body.ZIndex = 7
+
+    return Banner
+end
+
+local function CreateLoadstringBox(parent, labelText, badgeText, loadstringCode)
+    local Container = Instance.new("Frame", parent)
+    Container.Size = UDim2.new(1, 0, 0, 0)
+    Container.AutomaticSize = Enum.AutomaticSize.Y
+    Container.BackgroundColor3 = Theme.BgControl
+    Container.BorderSizePixel = 0
+    Container.ZIndex = 6
+    ApplyCorner(Container, 8)
+    ApplyStroke(Container, Theme.Border, 1, 0.35)
+
+    local Pad = Instance.new("UIPadding", Container)
+    Pad.PaddingTop = UDim.new(0, 10)
+    Pad.PaddingBottom = UDim.new(0, 10)
+    Pad.PaddingLeft = UDim.new(0, 10)
+    Pad.PaddingRight = UDim.new(0, 10)
+
+    local Layout = Instance.new("UIListLayout", Container)
+    Layout.Padding = UDim.new(0, 8)
+    Layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    -- Header Row (Title + Official Source Indicator)
+    local TopRow = Instance.new("Frame", Container)
+    TopRow.Size = UDim2.new(1, 0, 0, 20)
+    TopRow.BackgroundTransparency = 1
+    TopRow.ZIndex = 7
+
+    local TitleLbl = Instance.new("TextLabel", TopRow)
+    TitleLbl.Size = UDim2.new(1, -118, 1, 0)
+    TitleLbl.Text = labelText
+    TitleLbl.Font = Enum.Font.GothamBold
+    TitleLbl.TextSize = 12
+    TitleLbl.TextColor3 = Theme.TextPrimary
+    TitleLbl.BackgroundTransparency = 1
+    TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    TitleLbl.ZIndex = 8
+
+    local Badge = Instance.new("Frame", TopRow)
+    Badge.AnchorPoint = Vector2.new(1, 0.5)
+    Badge.Size = UDim2.new(0, 112, 0, 18)
+    Badge.Position = UDim2.new(1, 0, 0.5, 0)
+    Badge.BackgroundColor3 = Color3.fromRGB(20, 48, 34)
+    Badge.BorderSizePixel = 0
+    Badge.ZIndex = 8
+    ApplyCorner(Badge, 99)
+    ApplyStroke(Badge, Theme.StatusActive, 1, 0.35)
+
+    local BadgeLbl = Instance.new("TextLabel", Badge)
+    BadgeLbl.Size = UDim2.new(1, 0, 1, 0)
+    BadgeLbl.Text = "✓ " .. badgeText
+    BadgeLbl.Font = Enum.Font.GothamBold
+    BadgeLbl.TextSize = 9
+    BadgeLbl.TextColor3 = Theme.StatusActive
+    BadgeLbl.BackgroundTransparency = 1
+    BadgeLbl.ZIndex = 9
+
+    -- Code Row + Copy Button
+    local CodeRow = Instance.new("Frame", Container)
+    CodeRow.Size = UDim2.new(1, 0, 0, 44)
+    CodeRow.BackgroundTransparency = 1
+    CodeRow.ZIndex = 7
+
+    local CodeBox = Instance.new("Frame", CodeRow)
+    CodeBox.Size = UDim2.new(1, -74, 1, 0)
+    CodeBox.BackgroundColor3 = Theme.BgCode
+    CodeBox.BorderSizePixel = 0
+    CodeBox.ZIndex = 8
+    ApplyCorner(CodeBox, 6)
+    ApplyStroke(CodeBox, Theme.Border, 1, 0.35)
+
+    local CodeText = Instance.new("TextBox", CodeBox)
+    CodeText.Size = UDim2.new(1, -14, 1, -6)
+    CodeText.Position = UDim2.new(0, 7, 0, 3)
+    CodeText.Text = loadstringCode
+    CodeText.Font = Enum.Font.Code
+    CodeText.TextSize = 10
+    CodeText.TextColor3 = Color3.fromRGB(165, 214, 255)
+    CodeText.BackgroundTransparency = 1
+    CodeText.TextWrapped = true
+    CodeText.TextXAlignment = Enum.TextXAlignment.Left
+    CodeText.TextYAlignment = Enum.TextYAlignment.Center
+    CodeText.ClearTextOnFocus = false
+    CodeText.TextEditable = false
+    CodeText.ZIndex = 9
+
+    local CopyBtn = Instance.new("TextButton", CodeRow)
+    CopyBtn.AnchorPoint = Vector2.new(1, 0.5)
+    CopyBtn.Size = UDim2.new(0, 66, 0, 34)
+    CopyBtn.Position = UDim2.new(1, 0, 0.5, 0)
+    CopyBtn.BackgroundColor3 = Theme.Accent
+    CopyBtn.Text = "Copy"
+    CopyBtn.Font = Enum.Font.GothamBold
+    CopyBtn.TextSize = 11
+    CopyBtn.TextColor3 = Color3.new(1, 1, 1)
+    CopyBtn.AutoButtonColor = false
+    CopyBtn.ZIndex = 8
+    ApplyCorner(CopyBtn, 6)
+
+    CopyBtn.MouseEnter:Connect(function()
+        TweenService:Create(CopyBtn, TweenInfo.new(0.15), {BackgroundColor3 = Theme.AccentAlt}):Play()
+    end)
+    CopyBtn.MouseLeave:Connect(function()
+        TweenService:Create(CopyBtn, TweenInfo.new(0.15), {BackgroundColor3 = Theme.Accent}):Play()
+    end)
+
+    CopyBtn.MouseButton1Click:Connect(function()
+        local ok = copyToClipboard(loadstringCode)
+        CopyBtn.Text = ok and "Copied!" or "Selected"
+        TweenService:Create(CopyBtn, TweenInfo.new(0.15), {BackgroundColor3 = Theme.StatusActive}):Play()
+        task.delay(1.5, function()
+            if CopyBtn and CopyBtn.Parent then
+                CopyBtn.Text = "Copy"
+                TweenService:Create(CopyBtn, TweenInfo.new(0.2), {BackgroundColor3 = Theme.Accent}):Play()
+            end
+        end)
+    end)
 end
 
 -- ====================== FULL CLEANUP FUNCTION ======================
@@ -2033,6 +2232,7 @@ local CarPage, CarTab = CreateTab("Vehicle", "▲", "Custom top speed and accele
 local HighwayPage, HighwayTab = CreateTab("Highway", "≡", "Automated highway cash runs and traffic noclip")
 local PlayerPage, PlayerTab = CreateTab("Player", "●", "Character movement and anti-arrest defenses")
 local SettingsPage, SettingsTab = CreateTab("Settings", "⚙", "Performance, teleports, and session controls")
+local CreditsPage, CreditsTab = CreateTab("Credits", "★", "Ownership, official distribution, and verified loadstrings")
 
 local autoRobToggle, autoRaceToggle, highwayFarmToggle
 
@@ -2160,6 +2360,164 @@ end)
 CreateButton(SessionCard, "Unload Hub", function()
     UnloadHub()
 end, true)
+
+-- ====================== CREDITS / ABOUT PAGE ======================
+-- 1. Ownership & Development (Most Prominent Card)
+local OwnerCard = CreateCard(
+    CreditsPage,
+    "Quantum Hub — Original Creator & Owner",
+    "Full script ownership, development, features, updates, and UI design",
+    Theme.Accent
+)
+
+local OwnerHero = Instance.new("Frame", OwnerCard)
+OwnerHero.Size = UDim2.new(1, 0, 0, 0)
+OwnerHero.AutomaticSize = Enum.AutomaticSize.Y
+OwnerHero.BackgroundColor3 = Theme.BgControl
+OwnerHero.BorderSizePixel = 0
+OwnerHero.ZIndex = 6
+ApplyCorner(OwnerHero, 8)
+ApplyStroke(OwnerHero, Theme.Accent, 1, 0.45)
+
+local HeroPad = Instance.new("UIPadding", OwnerHero)
+HeroPad.PaddingTop = UDim.new(0, 10)
+HeroPad.PaddingBottom = UDim.new(0, 10)
+HeroPad.PaddingLeft = UDim.new(0, 12)
+HeroPad.PaddingRight = UDim.new(0, 12)
+
+local HeroLayout = Instance.new("UIListLayout", OwnerHero)
+HeroLayout.Padding = UDim.new(0, 6)
+HeroLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local OwnerBadge = Instance.new("Frame", OwnerHero)
+OwnerBadge.Size = UDim2.new(0, 168, 0, 20)
+OwnerBadge.BackgroundColor3 = Theme.Accent
+OwnerBadge.BorderSizePixel = 0
+OwnerBadge.ZIndex = 7
+ApplyCorner(OwnerBadge, 99)
+ApplyGradient(OwnerBadge, Theme.Accent, Theme.AccentAlt, 0)
+
+local OwnerBadgeText = Instance.new("TextLabel", OwnerBadge)
+OwnerBadgeText.Size = UDim2.new(1, 0, 1, 0)
+OwnerBadgeText.Text = "★  ORIGINAL CREATOR & OWNER"
+OwnerBadgeText.Font = Enum.Font.GothamBold
+OwnerBadgeText.TextSize = 9
+OwnerBadgeText.TextColor3 = Color3.new(1, 1, 1)
+OwnerBadgeText.BackgroundTransparency = 1
+OwnerBadgeText.ZIndex = 8
+
+local OwnerDesc = Instance.new("TextLabel", OwnerHero)
+OwnerDesc.Size = UDim2.new(1, 0, 0, 0)
+OwnerDesc.AutomaticSize = Enum.AutomaticSize.Y
+OwnerDesc.Text = "Quantum Hub is the full creator, developer, and owner of this script. All development, features, updates, and overall design are solely built and maintained by Quantum Hub."
+OwnerDesc.Font = Enum.Font.Gotham
+OwnerDesc.TextSize = 11
+OwnerDesc.TextColor3 = Theme.TextPrimary
+OwnerDesc.BackgroundTransparency = 1
+OwnerDesc.TextWrapped = true
+OwnerDesc.TextXAlignment = Enum.TextXAlignment.Left
+OwnerDesc.ZIndex = 7
+
+local GithubBtn
+GithubBtn = CreateButton(OwnerCard, "Copy Quantum Hub GitHub Source (" .. OFFICIAL_GITHUB_URL .. ")", function()
+    local ok = copyToClipboard(OFFICIAL_GITHUB_URL)
+    GithubBtn.Text = ok and "✓ Copied Quantum Hub GitHub URL!" or OFFICIAL_GITHUB_URL
+    task.delay(1.8, function()
+        if GithubBtn and GithubBtn.Parent then
+            GithubBtn.Text = "Copy Quantum Hub GitHub Source (" .. OFFICIAL_GITHUB_URL .. ")"
+        end
+    end)
+end)
+
+-- 2. Official Distribution (HaxScripts — Distributor Only)
+local DistCard = CreateCard(
+    CreditsPage,
+    "Official Distribution — HaxScripts",
+    "Authorized script distributor (not the creator or owner)"
+)
+
+local DistRow = Instance.new("Frame", DistCard)
+DistRow.Size = UDim2.new(1, 0, 0, 40)
+DistRow.BackgroundColor3 = Theme.BgControl
+DistRow.BorderSizePixel = 0
+DistRow.ZIndex = 6
+ApplyCorner(DistRow, 8)
+ApplyStroke(DistRow, Theme.Border, 1, 0.4)
+
+local DistLinkBtn = Instance.new("TextButton", DistRow)
+DistLinkBtn.Size = UDim2.new(1, -104, 1, 0)
+DistLinkBtn.Position = UDim2.new(0, 12, 0, 0)
+DistLinkBtn.BackgroundTransparency = 1
+DistLinkBtn.Text = "Distributor: HaxScripts  •  " .. OFFICIAL_HAXSCRIPTS_URL
+DistLinkBtn.Font = Enum.Font.GothamMedium
+DistLinkBtn.TextSize = 11
+DistLinkBtn.TextColor3 = Color3.fromRGB(96, 165, 250)
+DistLinkBtn.TextXAlignment = Enum.TextXAlignment.Left
+DistLinkBtn.TextTruncate = Enum.TextTruncate.AtEnd
+DistLinkBtn.ZIndex = 7
+
+local CopyHaxBtn = Instance.new("TextButton", DistRow)
+CopyHaxBtn.AnchorPoint = Vector2.new(1, 0.5)
+CopyHaxBtn.Size = UDim2.new(0, 84, 0, 28)
+CopyHaxBtn.Position = UDim2.new(1, -8, 0.5, 0)
+CopyHaxBtn.BackgroundColor3 = Theme.Accent
+CopyHaxBtn.Text = "Copy Link"
+CopyHaxBtn.Font = Enum.Font.GothamBold
+CopyHaxBtn.TextSize = 11
+CopyHaxBtn.TextColor3 = Color3.new(1, 1, 1)
+CopyHaxBtn.AutoButtonColor = false
+CopyHaxBtn.ZIndex = 7
+ApplyCorner(CopyHaxBtn, 6)
+
+local function handleCopyHaxLink()
+    local ok = copyToClipboard(OFFICIAL_HAXSCRIPTS_URL)
+    CopyHaxBtn.Text = ok and "Copied!" or "Link Ready"
+    TweenService:Create(CopyHaxBtn, TweenInfo.new(0.15), {BackgroundColor3 = Theme.StatusActive}):Play()
+    task.delay(1.6, function()
+        if CopyHaxBtn and CopyHaxBtn.Parent then
+            CopyHaxBtn.Text = "Copy Link"
+            TweenService:Create(CopyHaxBtn, TweenInfo.new(0.2), {BackgroundColor3 = Theme.Accent}):Play()
+        end
+    end)
+end
+
+DistLinkBtn.MouseButton1Click:Connect(handleCopyHaxLink)
+CopyHaxBtn.MouseButton1Click:Connect(handleCopyHaxLink)
+
+CreateNoticeBanner(
+    DistCard,
+    "OFFICIAL LINK NOTICE",
+    "If you executed this script through HaxScripts, this is the official HaxScripts link: https://key.haxscripts.com/\n\nAlways verify you are using the official link above and avoid unofficial copies or impersonators.",
+    false
+)
+
+-- 3. Official Downloads / Loadstrings & Security Warning
+local LoadstringsCard = CreateCard(
+    CreditsPage,
+    "Official Downloads / Loadstrings",
+    "Verified execution loaders for Quantum Hub"
+)
+
+CreateNoticeBanner(
+    LoadstringsCard,
+    "SECURITY WARNING — VERIFY YOUR LOADSTRING",
+    "These are the ONLY TWO official loadstrings for Quantum Hub. Anything else claiming to be an official Quantum Hub loadstring is fake, unofficial, or potentially a scam. Always verify the source before executing anything.",
+    true
+)
+
+CreateLoadstringBox(
+    LoadstringsCard,
+    "1. HaxScripts Official Loader (Distributor)",
+    "OFFICIAL SOURCE",
+    LOADSTRING_HAXSCRIPTS
+)
+
+CreateLoadstringBox(
+    LoadstringsCard,
+    "2. Quantum Hub Official Direct Loader (Creator)",
+    "OFFICIAL SOURCE",
+    LOADSTRING_QUANTUMHUB
+)
 
 -- Select Default Tab
 SelectTab(FarmTab)
